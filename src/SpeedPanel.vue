@@ -10,11 +10,14 @@ import {
   driveName,
   dateTime,
   speedText,
+  speedMode,
+  iopsText,
 } from './api';
 import { history, historyError, removal, refreshHistory, requestAI, unsaved } from './store';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
 import Meter from './Meter.vue';
+import Select from './Select.vue';
 const props = defineProps<{ d: Drive }>();
 const emit = defineEmits<{ close: [] }>();
 const id = props.d.id;
@@ -42,9 +45,27 @@ const message = ref(''),
   error = ref('');
 const state = computed(() => {
   if (stopping.value) return '正在停止并清理…';
-  if (running.value) return progress.value < 50 ? '正在写入…' : '正在读取…';
-  if (latest.value) return '最近测速 · ' + latest.value.volume + ' · ' + dateTime(latest.value.at);
+  if (running.value)
+    return progress.value < 40 ? '正在准备测试文件…' : progress.value < 70 ? '正在随机读取…' : '正在随机写入…';
+  if (latest.value)
+    return '最近测速 · ' + speedMode(latest.value) + ' · ' + latest.value.volume + ' · ' + dateTime(latest.value.at);
   return message.value || '准备就绪';
+});
+// Official figures are shown as published. Sequential peaks and high-queue IOPS are not
+// comparable with the measured 4 KiB queue-depth-1 result.
+const specRows = computed(() => {
+  const s = spec.value?.spec;
+  const rate = (n?: number | null) => (n != null ? speedText(n) : '—');
+  const count = (n?: number | null) => (n != null ? iopsText(n) : '—');
+  return [
+    { label: '顺序读取', value: rate(s?.read) },
+    { label: '顺序写入', value: rate(s?.write) },
+    { label: '最大传输速率', value: rate(s?.transfer) },
+    { label: '随机读取', value: count(s?.randomRead) },
+    { label: '随机写入', value: count(s?.randomWrite) },
+    { label: '写入寿命', value: s?.endurance != null ? fmt(s.endurance, 1) + ' TBW' : '—' },
+    { label: '接口', value: s?.interface ?? '—' },
+  ];
 });
 async function lookup() {
   error.value = '';
@@ -127,7 +148,7 @@ async function run() {
       <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use :href="'#' + graphic(d)" /></svg>
       <div>
         <strong>{{ driveName(d) }} · {{ d.model }}</strong>
-        <div id="speed-model">{{ d.kind }} · {{ d.size }}　/　1 GiB · 1 次</div>
+        <div id="speed-model">{{ d.kind }} · {{ d.size }}　/　4 KiB 随机 · 队列深度 1</div>
       </div>
       <button id="lookup" :disabled="running || looking" @click="requestAI('lookup', lookup)">
         <Icon name="spark" /><span>{{ looking ? '查询中…' : spec ? 'AI 更新参数' : 'AI 查官方参数' }}</span>
@@ -141,11 +162,11 @@ async function run() {
         :kind="d.kind"
         :running="running"
         :actual="running ? live?.[field] : latest?.[field]"
-        :spec="spec?.spec"
       />
     </div>
-    <div id="spec-info" v-if="spec">
-      <div class="row">
+    <section v-if="spec" class="spec-card">
+      <div class="row spec-head">
+        <span class="spec-title"><Icon name="spark" />官方参数</span>
         <span v-if="unsaved.spec[id]" :title="spec.spec.url">{{ spec.spec.source }}</span>
         <button v-else id="spec-link" :title="spec.spec.url" @click="openSource">
           {{ spec.spec.source }} ↗
@@ -181,11 +202,17 @@ async function run() {
           <Icon name="trash" />
         </button>
       </div>
-      <div id="spec-note">
-        <template v-if="spec.spec.transfer">传输速率 {{ speedText(spec.spec.transfer) }} · </template
-        >{{ spec.spec.note || '标称为特定条件下的峰值，仅作性能参考。' }}
-      </div>
-    </div>
+      <dl class="spec-grid">
+        <div v-for="row in specRows" :key="row.label">
+          <dt>{{ row.label }}</dt>
+          <dd :class="{ none: row.value === '—' }">{{ row.value === '—' ? '未公布' : row.value }}</dd>
+        </div>
+      </dl>
+      <p id="spec-note">
+        {{ spec.spec.note || '标称为特定条件下的峰值，仅作性能参考。' }}官方数值与实测的 4 KiB
+        队列深度 1 结果不可直接比较。
+      </p>
+    </section>
     <div class="row speed-info">
       <span id="speed-state" role="status">{{ state }}</span
       ><span id="percent">{{ fmt(progress, 0) }}%</span>
@@ -206,16 +233,17 @@ async function run() {
     </div>
     <div class="row speed-footer">
       <div id="speed-note">
-        <label v-if="d.volumes.length"
-          >目标卷
-          <select v-model="volume" :disabled="running" aria-label="目标卷">
-            <option v-for="v in d.volumes" :key="v.letter" :value="v.letter">
-              {{ v.letter }} · 可用 {{ fmt(v.freeBytes / 2 ** 30) }} GiB
-            </option>
-          </select></label
-        >
+        <div v-if="d.volumes.length" class="volume">
+          <span>目标卷</span>
+          <Select
+            v-model="volume"
+            label="目标卷"
+            :disabled="running"
+            :options="d.volumes.map((v) => ({ value: v.letter, label: v.letter + ' · 可用 ' + fmt(v.freeBytes / 2 ** 30) + ' GiB' }))"
+          />
+        </div>
         <div :class="{ 'warn-text': blocked }">
-          {{ blocked || '将写入 1 GiB 临时文件，结束后自动清理。' }}
+          {{ blocked || '将写入 1 GiB 临时文件做随机读写测试，结束后自动清理，约需 1 分钟。' }}
         </div>
       </div>
       <button
@@ -235,7 +263,10 @@ async function run() {
       <div v-else>
         <div v-for="entry in speeds" :key="entry.id" class="record">
           <div>
-            <strong>读取 {{ speedText(entry.read) }}　写入 {{ speedText(entry.write) }}</strong
+            <strong
+              >{{ speedMode(entry) }}读取 {{ speedText(entry.read) }}　{{
+                speedMode(entry)
+              }}写入 {{ speedText(entry.write) }}</strong
             ><span class="when">{{ dateTime(entry.at) }} · {{ entry.volume }} · 1 GiB</span>
           </div>
           <button

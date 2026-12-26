@@ -1,29 +1,24 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { fmt, speedText, type Spec } from './api';
+import { fmt } from './api';
 const props = defineProps<{
   field: 'read' | 'write';
   kind: string;
   running: boolean;
   actual?: number | null;
-  spec?: Spec;
 }>();
-const limit = computed(() => props.spec?.[props.field]);
+// Dial full scale in MB/s for 4 KiB queue-depth-1 rates: [read, write] per interface.
+const SCALE: Record<string, [number, number]> = {
+  HDD: [2.5, 2.5],
+  'SATA SSD': [60, 140],
+};
 const refSpeed = computed(
-  () => limit.value || (props.kind === 'HDD' ? 250 : props.kind === 'SATA SSD' ? 650 : 8000),
+  () => (SCALE[props.kind] ?? [100, 250])[props.field === 'read' ? 0 : 1],
 );
-const percent = computed(() =>
-  limit.value && props.actual != null && !props.running ? (props.actual / limit.value) * 100 : null,
-);
-const difference = computed(() => {
-  if (!limit.value || props.actual == null) return '';
-  const delta = props.actual - limit.value;
-  return Math.abs(delta) < 0.05 ? '与标称相同' : (delta > 0 ? '高出 ' : '低于 ') + speedText(Math.abs(delta));
-});
 </script>
 <template>
   <div class="meter" :id="field === 'read' ? 'read' : 'write-speed'">
-    <div class="metric-label">{{ field === 'read' ? '顺序读取' : '顺序写入' }}</div>
+    <div class="metric-label">{{ field === 'read' ? '随机读取' : '随机写入' }}</div>
     <div class="speed-gauge">
       <svg viewBox="0 0 220 146" aria-hidden="true">
         <defs>
@@ -49,18 +44,6 @@ const difference = computed(() => {
         <b>{{ fmt(actual) }}</b
         ><small>MB/s</small>
       </div>
-    </div>
-    <div v-if="spec" class="spec-metrics">
-      <template v-if="limit != null && limit > 0">
-        官方上限<b>{{ speedText(limit) }}</b>
-        <div class="spec-relative">
-          <template v-if="percent !== null"
-            ><strong>标称的 {{ percent.toFixed(1) }}%</strong><span>{{ difference }}</span></template
-          >
-          <template v-else>{{ running ? '测速完成后对比' : '等待测速' }}</template>
-        </div>
-      </template>
-      <template v-else>官方未单列{{ field === 'read' ? '读取' : '写入' }}速度</template>
     </div>
   </div>
 </template>

@@ -40,6 +40,10 @@ export interface Spec {
   read: number | null;
   write: number | null;
   transfer: number | null;
+  randomRead?: number | null;
+  randomWrite?: number | null;
+  endurance?: number | null;
+  interface?: string | null;
   source: string;
   url: string;
   note: string;
@@ -56,14 +60,22 @@ export interface Speed {
   read: number;
   write: number;
   volume: string;
+  // Records saved before random mode existed are sequential.
+  mode?: 'random' | 'sequential';
 }
+export interface Point {
+  title: string;
+  detail: string;
+}
+// Reports saved before numbered points existed remain plain text.
+export type Section = Point[] | string;
 export interface Analysis {
   saved?: boolean;
   id: string;
   at: string;
   service: string;
   snapshot: string;
-  report: { finding: string; advice: string };
+  report: { finding: Section; advice: Section };
 }
 export interface Sample {
   at: string;
@@ -109,6 +121,11 @@ export const fmt = (n: number | null | undefined, digits = 1) =>
   n == null ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const dateTime = (s: string) => new Date(s).toLocaleString('zh-CN', { hour12: false });
 export const speedText = (n: number) => fmt(n) + ' MB/s';
+export const speedMode = (item?: { mode?: string }) => (item?.mode === 'sequential' ? '顺序' : '随机');
+export const iopsText = (n: number) =>
+  n >= 1_000_000 ? fmt(n / 1_000_000, 2) + ' M IOPS' : n >= 1000 ? fmt(n / 1000, 1) + ' K IOPS' : fmt(n) + ' IOPS';
+export const hoursText = (h: number | null | undefined, unit: 'hours' | 'days') =>
+  unit === 'days' ? fmt(h == null ? null : h / 24) + ' 天' : fmt(h, 0) + ' 小时';
 export const graphic = (drive: Drive) =>
   drive.kind === 'HDD' ? 'hdd' : drive.kind.includes('NVMe') ? 'nvme' : 'sata';
 export const driveName = (drive: Drive) =>

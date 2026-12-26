@@ -67,8 +67,40 @@ fn all_protocols_ignore_internal_reasoning() {
 #[test]
 fn parses_code_fences_but_rejects_missing_report_fields() {
     let v: Report = decode("~~~json\n{\"finding\":\"注意\",\"advice\":\"备份\"}\n~~~").unwrap();
-    assert_eq!(v.finding, "注意");
+    assert!(matches!(v.finding, Section::Legacy(ref s) if s == "注意"));
     assert!(decode::<Report>(r#"{"finding":"partial"}"#).is_err());
+}
+
+#[test]
+fn structured_reports_keep_numbered_points_and_reject_empty_ones() {
+    let text = r#"{"finding":[{"title":"整体健康","detail":"评分 99 分"}],"advice":[{"title":"备份","detail":"重要数据保持可用备份"}]}"#;
+    let v: Report = decode(text).unwrap();
+    let Section::Points(points) = &v.finding else {
+        panic!("expected numbered points");
+    };
+    assert_eq!(points[0].title, "整体健康");
+    assert_eq!(v.finding.text(), "整体健康 评分 99 分");
+    assert!(check_report(&v).is_ok());
+    let empty = Report {
+        finding: Section::Points(vec![]),
+        advice: Section::Legacy("备份".into()),
+    };
+    assert!(check_report(&empty).is_err());
+    let blank = Report {
+        finding: Section::Points(vec![Point {
+            title: "标题".into(),
+            detail: " ".into(),
+        }]),
+        advice: Section::Legacy("备份".into()),
+    };
+    assert!(check_report(&blank).is_err());
+    let legacy = Report {
+        finding: Section::Legacy("旧记录".into()),
+        advice: Section::Legacy("建议".into()),
+    };
+    assert!(check_report(&legacy).is_ok());
+    let saved = serde_json::to_string(&v).unwrap();
+    assert!(saved.contains("\"finding\":[{\"title\""));
 }
 
 #[test]

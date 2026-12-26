@@ -168,7 +168,7 @@ fn summary(d: &Drive) -> String {
         fields.push(format!("{n} 小时"))
     }
     if let Some(n) = d.written_tb {
-        fields.push(format!("累计写入 {n:.2} TB"))
+        fields.push(format!("累计写入 {:.1} TB", n))
     }
     fields.join(" · ")
 }
@@ -211,7 +211,7 @@ async fn analyze(runtime: State<'_, Shared>, id: String) -> Result<Outcome<Analy
         if config.include_speed {
             if let Some(speed) = rt.db.history(&id)?.speeds.first() {
                 let speeds = format!(
-                    "顺序读取 {} MB/s，写入 {} MB/s（1 GiB，{}）",
+                    "4 KiB 随机读取 {} MB/s，写入 {} MB/s（队列深度 1，{}）",
                     speed.read, speed.write, speed.at
                 );
                 health.push_str("\r\n");
