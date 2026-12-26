@@ -15,6 +15,12 @@ pub struct Speed {
     pub read: f64,
     pub write: f64,
     pub volume: String,
+    // "random" (4 KiB, queue depth 1) or "sequential" for records saved by earlier versions.
+    #[serde(default = "sequential")]
+    pub mode: String,
+}
+fn sequential() -> String {
+    "sequential".into()
 }
 #[derive(Serialize, Deserialize)]
 pub struct Analysis {
@@ -179,6 +185,7 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ai::{Point, Section};
     #[test]
     fn persistence_and_targeted_delete() {
         let db = Store(std::env::temp_dir().join(format!("disklens-{}.db", uuid::Uuid::new_v4())));
@@ -188,6 +195,7 @@ mod tests {
             volume: "Z:".into(),
             read: 2.,
             write: 1.,
+            mode: "random".into(),
         };
         for disk in ["left", "right"] {
             db.save(disk, "speed", "one", &speed).unwrap();
@@ -198,17 +206,35 @@ mod tests {
             service: "test".into(),
             snapshot: "ok".into(),
             report: Report {
-                finding: "f".into(),
-                advice: "a".into(),
+                finding: Section::Legacy("f".into()),
+                advice: Section::Legacy("a".into()),
             },
         };
         db.save("left", "ai", "one", &report).unwrap();
+        let structured = Analysis {
+            id: "two".into(),
+            at: now(),
+            service: "test".into(),
+            snapshot: "ok".into(),
+            report: Report {
+                finding: Section::Points(vec![Point {
+                    title: "t".into(),
+                    detail: "d".into(),
+                }]),
+                advice: Section::Points(vec![]),
+            },
+        };
+        db.save("left", "ai", "two", &structured).unwrap();
         let spec = SavedSpec {
             at: now(),
             spec: Spec {
                 read: Some(3.),
                 write: None,
                 transfer: None,
+                random_read: None,
+                random_write: None,
+                endurance: None,
+                interface: None,
                 url: String::new(),
                 source: String::new(),
                 note: String::new(),
@@ -218,13 +244,23 @@ mod tests {
         db.remove("left", "speed", "one").unwrap();
         let h = db.history("left").unwrap();
         assert!(h.speeds.is_empty());
-        assert_eq!(h.analyses.len(), 1);
+        assert_eq!(h.analyses.len(), 2);
+        assert!(matches!(h.analyses[1].report.finding, Section::Legacy(_)));
+        assert!(matches!(h.analyses[0].report.finding, Section::Points(_)));
         assert!(h.spec.is_some());
         assert_eq!(db.history("right").unwrap().speeds.len(), 1);
         db.remove("left", "spec", "").unwrap();
         db.remove("left", "ai", "one").unwrap();
+        db.remove("left", "ai", "two").unwrap();
         let h = db.history("left").unwrap();
         assert!(h.analyses.is_empty() && h.spec.is_none());
+        assert_eq!(db.history("right").unwrap().speeds[0].mode, "random");
+        assert!(parse::<Speed>(
+            r#"{"id":"old","at":"t","read":2.0,"write":1.0,"volume":"Z:"}"#.to_string()
+        )
+        .unwrap()
+        .mode
+            == "sequential");
         std::fs::remove_file(db.0).unwrap();
     }
 }

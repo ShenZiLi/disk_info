@@ -1,4 +1,4 @@
-//! One user-initiated sequential pass through a fresh, delete-on-close file.
+//! One user-initiated 4 KiB random read then write pass through a fresh, delete-on-close file.
 //! The benchmark has no interface accepting a path or a raw device.
 use crate::{
     hardware::{self, Drive},
@@ -7,7 +7,7 @@ use crate::{
 use serde::Serialize;
 use std::{
     fs::{File, OpenOptions},
-    io::{Read, Seek, Write},
+    io::{Read, Seek, SeekFrom, Write},
     os::windows::{fs::OpenOptionsExt, io::AsRawHandle},
     path::PathBuf,
     sync::{
@@ -19,9 +19,15 @@ use std::{
 use uuid::Uuid;
 use windows_sys::Win32::Storage::FileSystem::*;
 
-const BLOCK: usize = 1024 * 1024;
-const COUNT: usize = 1024;
-const SIZE: u64 = (BLOCK * COUNT) as u64;
+const BLOCK: usize = 4096;
+const CHUNK: usize = 1024 * 1024;
+const CHUNKS: usize = 1024;
+const SIZE: u64 = (CHUNK * CHUNKS) as u64;
+// Random offsets are spread over the whole prepared file.
+const BLOCKS: usize = (CHUNK * CHUNKS) / BLOCK;
+// Each random phase runs at least this long, and at least this many operations.
+const PHASE: f64 = 5.;
+const MIN_OPS: usize = 256;
 
 #[derive(Clone, Serialize)]
 pub struct Progress {
@@ -122,7 +128,7 @@ fn temporary(volume: &str) -> Result<File> {
                 FILE_FLAG_DELETE_ON_CLOSE
                     | FILE_FLAG_NO_BUFFERING
                     | FILE_FLAG_WRITE_THROUGH
-                    | FILE_FLAG_SEQUENTIAL_SCAN,
+                    | FILE_FLAG_RANDOM_ACCESS,
             )
             .open(folder.join(&name));
         if let Ok(file) = result {
@@ -154,75 +160,168 @@ fn mb_per_sec(bytes: usize, start: Instant) -> f64 {
     (bytes as f64 / start.elapsed().as_secs_f64().max(1e-6) / 100_000.).round() / 10.
 }
 
-fn pass<T: Read + Write + Seek>(
+// A sector-aligned slice is required for FILE_FLAG_NO_BUFFERING.
+struct Scratch {
+    data: Vec<u8>,
+    offset: usize,
+}
+impl Scratch {
+    fn new() -> Self {
+        const ALIGN: usize = 65536;
+        let data = vec![0u8; CHUNK + ALIGN - 1];
+        let offset = data.as_ptr().align_offset(ALIGN);
+        let mut scratch = Self { data, offset };
+        let mut seed = Uuid::new_v4().as_u128() as u64;
+        for chunk in scratch.chunk().as_chunks_mut::<8>().0 {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            chunk.copy_from_slice(&seed.to_ne_bytes());
+        }
+        scratch
+    }
+    fn chunk(&mut self) -> &mut [u8] {
+        &mut self.data[self.offset..self.offset + CHUNK]
+    }
+    fn block(&mut self) -> &mut [u8] {
+        &mut self.data[self.offset..self.offset + BLOCK]
+    }
+}
+
+fn next(seed: &mut u64) -> u64 {
+    *seed ^= *seed << 13;
+    *seed ^= *seed >> 7;
+    *seed ^= *seed << 17;
+    *seed
+}
+
+// Preparing the file is not measured: 0 to 40 percent.
+fn fill<T: Write>(
     file: &mut T,
     id: &str,
     job: &Job<'_>,
-    count: usize,
-    mut emit: impl FnMut(Progress),
-) -> Result<(f64, f64)> {
-    // A sector-aligned slice is required for FILE_FLAG_NO_BUFFERING.
-    const ALIGN: usize = 65536;
-    let mut buffer = vec![0u8; BLOCK + ALIGN - 1];
-    let offset = buffer.as_ptr().align_offset(ALIGN);
-    let bytes = &mut buffer[offset..offset + BLOCK];
+    scratch: &mut Scratch,
+    chunks: usize,
+    emit: &mut dyn FnMut(Progress),
+) -> Result<()> {
+    for i in 1..=chunks {
+        job.check()?;
+        scratch.chunk()[..8].copy_from_slice(&(i as u64).to_le_bytes());
+        file.write_all(scratch.chunk())
+            .map_err(|_| "写入中断，请检查设备和可用空间。")?;
+        if i % 16 == 0 {
+            emit(Progress {
+                id: id.to_string(),
+                percent: i * 40 / chunks,
+                read: None,
+                write: None,
+            });
+        }
+    }
+    Ok(())
+}
+
+// One timed random phase. `base` is the progress percentage at its start.
+struct Phase {
+    blocks: usize,
+    writing: bool,
+    base: usize,
+    seconds: f64,
+}
+
+// Synchronous 4 KiB operations at random offsets: queue depth 1, no host cache.
+fn scatter<T: Read + Write + Seek>(
+    file: &mut T,
+    id: &str,
+    job: &Job<'_>,
+    scratch: &mut Scratch,
+    phase: Phase,
+    emit: &mut dyn FnMut(Progress),
+) -> Result<f64> {
+    let Phase {
+        blocks,
+        writing,
+        base,
+        seconds,
+    } = phase;
     let mut seed = Uuid::new_v4().as_u128() as u64;
-    for chunk in bytes.as_chunks_mut::<8>().0 {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        chunk.copy_from_slice(&seed.to_ne_bytes());
-    }
-    let mut write = None;
-    let mut read = None;
-    for reading in [false, true] {
-        if reading {
-            file.rewind().map_err(|_| "临时文件定位失败")?
+    let start = Instant::now();
+    let mut done = 0usize;
+    loop {
+        job.check()?;
+        let offset = (next(&mut seed) as usize % blocks) * BLOCK;
+        file.seek(SeekFrom::Start(offset as u64))
+            .map_err(|_| "临时文件定位失败")?;
+        let block = scratch.block();
+        let n = if writing {
+            block[..8].copy_from_slice(&(done as u64 + 1).to_le_bytes());
+            file.write(block)
+        } else {
+            file.read(block)
         }
-        let start = Instant::now();
-        for i in 1..=count {
-            job.check()?;
-            let n = if reading {
-                file.read(bytes)
-            } else {
-                bytes[..8].copy_from_slice(&(i as u64).to_le_bytes());
-                file.write(bytes)
-            }
-            .map_err(|_| "读写中断，请检查设备和可用空间。")?;
-            if n != BLOCK {
-                return Err("读写不完整，已终止测速。".into());
-            }
-            if i % 16 == 0 || i == count {
-                let rate = Some(mb_per_sec(i * BLOCK, start));
-                if reading {
-                    read = rate
-                } else {
-                    write = rate
-                }
-                emit(Progress {
-                    id: id.to_string(),
-                    percent: (if reading { 50 } else { 0 }) + i * 50 / count,
-                    read,
-                    write,
-                });
+        .map_err(|_| "读写中断，请检查设备和可用空间。")?;
+        if n != BLOCK {
+            return Err("读写不完整，已终止测速。".into());
+        }
+        done += 1;
+        if done % 128 == 0 {
+            let elapsed = start.elapsed().as_secs_f64();
+            let rate = mb_per_sec(done * BLOCK, start);
+            emit(Progress {
+                id: id.to_string(),
+                percent: base + (30. * (elapsed / seconds).min(1.)) as usize,
+                read: (!writing).then_some(rate),
+                write: writing.then_some(rate),
+            });
+            // A very slow device may not reach the operation floor in time.
+            if done >= MIN_OPS && elapsed >= seconds
+                || seconds > 0. && done >= 32 && elapsed >= seconds * 3.
+            {
+                return Ok(rate);
             }
         }
     }
-    job.check()?;
-    Ok((read.ok_or("未完成读取")?, write.ok_or("未完成写入")?))
 }
 
 pub fn measure(
     d: &Drive,
     volume: &str,
     job: &Job<'_>,
-    emit: impl FnMut(Progress),
+    mut emit: impl FnMut(Progress),
 ) -> Result<Speed> {
     eligible(d, volume)?;
     hardware::check_volume(&d.id, volume)?;
     job.check()?;
     let mut file = temporary(volume)?;
-    let (read, write) = pass(&mut file, &d.id, job, COUNT, emit)?;
+    let mut scratch = Scratch::new();
+    fill(&mut file, &d.id, job, &mut scratch, CHUNKS, &mut emit)?;
+    let read = scatter(
+        &mut file,
+        &d.id,
+        job,
+        &mut scratch,
+        Phase {
+            blocks: BLOCKS,
+            writing: false,
+            base: 40,
+            seconds: PHASE,
+        },
+        &mut emit,
+    )?;
+    let write = scatter(
+        &mut file,
+        &d.id,
+        job,
+        &mut scratch,
+        Phase {
+            blocks: BLOCKS,
+            writing: true,
+            base: 70,
+            seconds: PHASE,
+        },
+        &mut emit,
+    )?;
+    job.check()?;
     drop(file);
     Ok(Speed {
         id: Uuid::new_v4().to_string(),
@@ -230,6 +329,7 @@ pub fn measure(
         volume: volume.to_string(),
         read,
         write,
+        mode: "random".into(),
     })
 }
 
@@ -238,17 +338,65 @@ mod tests {
     use super::*;
     use std::io::Cursor;
     #[test]
-    fn both_phases_and_cancel() {
+    fn random_phases_and_cancel() {
         let slot = Slot::default();
         let job = slot.start("one").unwrap();
         assert!(slot.start("two").is_err());
         let mut f = Cursor::new(vec![]);
-        let mut seen = vec![];
-        pass(&mut f, "one", &job, 1, |p| seen.push(p.percent)).unwrap();
-        assert_eq!(seen, [50, 100]);
+        let mut scratch = Scratch::new();
+        let mut seen: Vec<usize> = vec![];
+        fill(&mut f, "one", &job, &mut scratch, 16, &mut |p| seen.push(p.percent)).unwrap();
+        assert_eq!(seen.last(), Some(&40));
+        let mut seen: Vec<Progress> = vec![];
+        let read = scatter(
+            &mut f,
+            "one",
+            &job,
+            &mut scratch,
+            Phase {
+                blocks: 4096,
+                writing: false,
+                base: 40,
+                seconds: 0.,
+            },
+            &mut |p| seen.push(p),
+        )
+        .unwrap();
+        assert!(read > 0.);
+        assert_eq!(seen.len(), 2);
+        assert_eq!((seen[1].percent, seen[1].read.is_some(), seen[1].write), (70, true, None));
+        let write = scatter(
+            &mut f,
+            "one",
+            &job,
+            &mut scratch,
+            Phase {
+                blocks: 4096,
+                writing: true,
+                base: 70,
+                seconds: 0.,
+            },
+            &mut |p| seen.push(p),
+        )
+        .unwrap();
+        assert!(write > 0.);
+        assert_eq!((seen[3].percent, seen[3].write.is_some()), (100, true));
         slot.cancel("two").unwrap();
         assert!(job.check().is_ok());
-        assert!(pass(&mut f, "one", &job, 1, |_| slot.cancel("one").unwrap()).is_err());
+        assert!(scatter(
+            &mut f,
+            "one",
+            &job,
+            &mut scratch,
+            Phase {
+                blocks: 4096,
+                writing: true,
+                base: 70,
+                seconds: 5.,
+            },
+            &mut |_| slot.cancel("one").unwrap()
+        )
+        .is_err());
         drop(job);
         assert!(slot.start("two").is_ok());
     }
@@ -267,9 +415,34 @@ mod tests {
         assert!(p.exists());
         let slot = Slot::default();
         let job = slot.start("scratch").unwrap();
-        let (read, write) = pass(&mut f, "scratch", &job, 1, |_| {}).unwrap();
+        let mut scratch = Scratch::new();
+        fill(&mut f, "scratch", &job, &mut scratch, 16, &mut |_| {}).unwrap();
+        let phase = |writing, base| Phase {
+            blocks: 4096,
+            writing,
+            base,
+            seconds: 0.,
+        };
+        let read = scatter(
+            &mut f,
+            "scratch",
+            &job,
+            &mut scratch,
+            phase(false, 40),
+            &mut |_| {},
+        )
+        .unwrap();
+        let write = scatter(
+            &mut f,
+            "scratch",
+            &job,
+            &mut scratch,
+            phase(true, 70),
+            &mut |_| {},
+        )
+        .unwrap();
         assert!(read > 0. && write > 0.);
-        assert_eq!(f.metadata().unwrap().len(), BLOCK as u64);
+        assert_eq!(f.metadata().unwrap().len(), (16 * CHUNK) as u64);
         drop(f);
         assert!(!p.exists());
     }
