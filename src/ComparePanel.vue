@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { type Drive, fmt, graphic, driveName, dateTime, speedMode, hoursText } from './api';
+import { type Drive, type Speed, fmt, graphic, driveName, dateTime, hoursText } from './api';
 import { history, historyError, hoursUnit } from './store';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
@@ -20,9 +20,39 @@ const labels = [
   { label: '通电次数', read: (d: Drive) => fmt(d.cycles) },
   { label: '累计写入', read: (d: Drive) => (d.writtenTb == null ? '—' : fmt(d.writtenTb, 1) + ' TB') },
 ];
-const fields = ['read', 'write'] as const;
-function peak(field: 'read' | 'write') {
-  return latest.value.every(Boolean) ? Math.max(...latest.value.map((v) => v?.[field] ?? 0)) : 0;
+type SpeedField = 'read' | 'write' | 'seqRead' | 'seqWrite';
+// Older runs stored only one pair: sequential runs kept their values in read/write.
+function value(speed: Speed | undefined, field: SpeedField): number | null {
+  if (!speed) return null;
+  if (field === 'read' || field === 'write') return speed[field];
+  if (speed.seqRead != null && speed.seqWrite != null) return field === 'seqRead' ? speed.seqRead : speed.seqWrite;
+  if (speed.mode === 'sequential') return field === 'seqRead' ? speed.read : speed.write;
+  return null;
+}
+const speedRows = [
+  {
+    label: '随机读写',
+    fields: [
+      { key: 'read', name: '读取' },
+      { key: 'write', name: '写入' },
+    ] as const,
+  },
+  {
+    label: '连续读写',
+    fields: [
+      { key: 'seqRead', name: '读取' },
+      { key: 'seqWrite', name: '写入' },
+    ] as const,
+  },
+];
+function peak(field: SpeedField) {
+  const values = latest.value.map((speed) => value(speed, field));
+  return values.every((v) => v != null) ? Math.max(...(values as number[])) : 0;
+}
+function missingText(index: number, field: SpeedField) {
+  if (!latest.value[index]) return historyError[ids.value[index]] ? '读取失败' : '未测速';
+  if (field === 'seqRead' || field === 'seqWrite') return latest.value[index]?.mode === 'random' ? '仅随机' : '未测';
+  return latest.value[index]?.mode === 'sequential' ? '仅顺序' : '未测';
 }
 function alertLabel(d: Drive) {
   const count = d.metrics.filter((m) => m.status === '需关注' || m.status === '危险').length;
@@ -89,14 +119,30 @@ function alertLabel(d: Drive) {
           <div>{{ item.read(d) }}</div>
         </template>
       </div>
-      <div v-for="field in fields" :key="field" class="pair-line pair-speed">
+      <div v-for="row in speedRows" :key="row.label" class="pair-line pair-speed">
         <template v-for="(speed, i) in latest" :key="i">
-          <span v-if="i">{{ speedMode(speed) }}{{ field === 'read' ? '读取' : '写入' }}</span>
-          <div v-if="speed">
-            {{ fmt(speed[field]) }} <small>MB/s</small>
-            <i v-if="peak(field)" :style="{ '--ratio': (speed[field] / peak(field)) * 100 + '%' }"></i>
+          <span v-if="i">{{ row.label }}</span>
+          <div class="speed-pair">
+            <div
+              v-for="part in row.fields"
+              :key="part.key"
+              class="speed-item"
+              :class="{ write: part.key === 'write' || part.key === 'seqWrite' }"
+            >
+              <span class="speed-name">{{ part.name }}</span>
+              <template v-if="value(speed, part.key) != null">
+                <b>{{ fmt(value(speed, part.key)) }} <small>MB/s</small></b>
+                <i
+                  v-if="peak(part.key)"
+                  :style="{ '--ratio': ((value(speed, part.key) ?? 0) / peak(part.key)) * 100 + '%' }"
+                ></i>
+              </template>
+              <template v-else>
+                <b class="none">{{ missingText(i, part.key) }}</b>
+                <i class="empty"></i>
+              </template>
+            </div>
           </div>
-          <div class="none" v-else>{{ historyError[ids[i]] ? '读取失败' : '未测速' }}</div>
         </template>
       </div>
     </div>

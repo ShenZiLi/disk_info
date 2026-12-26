@@ -2079,26 +2079,53 @@ textarea {
   font-size: 13px;
 }
 .pair-speed {
-  padding: 10px 0 7px;
-  min-height: 56px;
+  padding: 8px 0 7px;
+  min-height: 60px;
 }
-.pair-speed > div {
-  width: 80%;
+.pair-speed > .speed-pair {
+  width: 96%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.speed-item {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 1px;
+}
+.speed-item .speed-name {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--sub);
+  line-height: 1.3;
+}
+.speed-item b {
+  font-size: 15px;
+  font-weight: 600;
+  white-space: nowrap;
+  line-height: 1.35;
+}
+.speed-item b.none {
+  font-weight: 400;
+  color: var(--muted);
+  font-size: 13px;
 }
 .pair-speed small {
   font-size: 12px;
   font-weight: 500;
   color: var(--sub);
 }
-.pair-speed i {
+.speed-item i {
   display: block;
-  margin-top: 6px;
+  margin-top: 3px;
   height: 5px;
   border-radius: 6px;
   background: var(--track);
   overflow: hidden;
 }
-.pair-speed i:before {
+.speed-item i:before {
   content: '';
   display: block;
   height: 100%;
@@ -2108,8 +2135,11 @@ textarea {
   animation: extend 0.5s var(--ease) backwards;
   transform-origin: left;
 }
-.pair-speed:last-child i:before {
+.speed-item.write i:before {
   background: linear-gradient(90deg, #47dacf, #08b48b);
+}
+.speed-item i.empty:before {
+  display: none;
 }
 @keyframes extend {
   from {
@@ -2238,8 +2268,21 @@ textarea {
   .pair-score {
     padding-bottom: 10px;
   }
-  .pair-speed > div {
-    width: 95%;
+  .pair-speed > .speed-pair {
+    width: 98%;
+    gap: 8px;
+  }
+  .speed-item b {
+    font-size: 13px;
+  }
+  .speed-item .speed-name {
+    font-size: 10px;
+  }
+}
+@media (max-width: 460px) {
+  .pair-speed > .speed-pair {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
   }
 }
 @media (max-width: 610px) {

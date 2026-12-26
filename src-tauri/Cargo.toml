@@ -28,4 +28,8 @@ strip = true
 opt-level = 2
 
 [features]
+# Embed the built frontend by default so plain `cargo build --release` also
+# produces a self-contained app. `tauri dev` explicitly passes
+# --no-default-features and keeps loading the Vite dev server.
+default = ["custom-protocol"]
 custom-protocol = ["tauri/custom-protocol"]
