@@ -19,7 +19,7 @@ type History={speeds:Speed[],analyses:Analysis[],spec:SavedSpec|null,temps:{at:s
 // speeds analyses newest first, temps oldest first
 ```
 ai.rs pub functions (blocking), all Result<T,String>:
-- has_key(config:&Config) -> bool (Result<bool,String>)
+- has_key(config:&Config) -> bool
 - set_key(config:&Config,key:&str) -> () (empty means delete)
 - models(config:&Config,key:Option<&str>) -> Vec<String> (None uses stored key)
 - analyze(config:&Config,diagnostic:&str) -> Report
@@ -29,15 +29,17 @@ IPC names and args -> result, all implemented by root:
 - scan() -> Drive[] (async refresh all, also called by frontend every 5min while open, do not overlap)
 - history({id}) -> History
 - remove_record({id,kind,recordId}) -> void (kind 'speed'|'ai'|'spec', recordId empty string for spec)
-- benchmark({id,volume}) -> Speed (1 GiB one pass write then read only explicit start. ensure warning temporary 1 GiB write). Global Tauri event 'benchmark-progress' payload {id:string,percent:number,read:number|null,write:number|null} id is drive id.
+- benchmark({id,volume}) -> Speed & {saved: boolean} (1 GiB one pass write then read only explicit start. ensure warning temporary 1 GiB write). Global Tauri event 'benchmark-progress' payload {id:string,percent:number,read:number|null,write:number|null} id is drive id.
 - cancel_benchmark({id}) -> void
 - get_config() -> Config|null
 - has_key({config}) -> boolean
 - save_config({config,key}) -> void (key string|null, null means unchanged, empty string deletes)
 - models({config,key}) -> string[] (same nullable key)
-- analyze({id}) -> Analysis
-- lookup({id}) -> SavedSpec
+- analyze({id}) -> Analysis & {saved: boolean}
+- lookup({id}) -> SavedSpec & {saved: boolean}
+- restart_elevated() -> void (explicit user action, Windows UAC)
 - diagnostic({id}) -> string (copy via navigator.clipboard.writeText or invoke('copy_health',{id}) -> void available)
 - open_source({id}) -> void (opens saved manufacturer's URL)
 AI first use user must knowingly send selected data to chosen service, no automatic calls. setup prompt if no config. Theme prefs localStorage. No demo data. See reviewed design.
 
+benchmark, analyze and lookup include a top-level saved boolean. If false, the view keeps the result in memory, marks it unsaved and excludes it from persisted history.

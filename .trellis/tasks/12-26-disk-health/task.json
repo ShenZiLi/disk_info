@@ -1,8 +1,8 @@
 {
   "id": "disk-health",
   "name": "disk-health",
-  "title": "桌面硬盘健康检查工具设计与原型",
-  "description": "规划 HDD 与 SSD 的简易健康评分和专业参数视图，交付亮暗双主题交互原型与技术选型，确认后再实施。",
+  "title": "DiskLens 桌面硬盘健康检查工具",
+  "description": "已确认设计并进入开发，交付 Windows x64 健康检测、双盘对比、顺序测速、AI 分析和官方规格比对。",
   "status": "in_progress",
   "dev_type": null,
   "scope": null,
