@@ -1,13 +1,7 @@
-# Local toolchains and dependencies
-.tools/
 node_modules/
-
-# Build outputs
-/dist/
-/src-tauri/target/
-
-# Local environment and editor files
-.env
-.env.*
-!.env.example
-.DS_Store
+dist/
+.tools/
+src-tauri/target/
+src-tauri/gen/
+release/
+*.log
