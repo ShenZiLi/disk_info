@@ -59,9 +59,11 @@ export interface Speed {
   at: string;
   read: number;
   write: number;
+  seqRead?: number | null;
+  seqWrite?: number | null;
   volume: string;
-  // Records saved before random mode existed are sequential.
-  mode?: 'random' | 'sequential';
+  // "full" has four metrics; older records are random-only or sequential.
+  mode?: 'full' | 'random' | 'sequential';
 }
 export interface Point {
   title: string;
@@ -90,8 +92,11 @@ export interface History {
 export interface Progress {
   id: string;
   percent: number;
+  phase?: string;
   read: number | null;
   write: number | null;
+  seqRead?: number | null;
+  seqWrite?: number | null;
 }
 export type RecordKind = 'speed' | 'ai' | 'spec';
 
@@ -121,7 +126,8 @@ export const fmt = (n: number | null | undefined, digits = 1) =>
   n == null ? '—' : n.toLocaleString('en-US', { maximumFractionDigits: digits });
 export const dateTime = (s: string) => new Date(s).toLocaleString('zh-CN', { hour12: false });
 export const speedText = (n: number) => fmt(n) + ' MB/s';
-export const speedMode = (item?: { mode?: string }) => (item?.mode === 'sequential' ? '顺序' : '随机');
+export const speedMode = (item?: { mode?: string }) =>
+  item?.mode === 'sequential' ? '旧版顺序' : item?.mode === 'random' ? '仅随机' : '四项';
 export const iopsText = (n: number) =>
   n >= 1_000_000 ? fmt(n / 1_000_000, 2) + ' M IOPS' : n >= 1000 ? fmt(n / 1000, 1) + ' K IOPS' : fmt(n) + ' IOPS';
 export const hoursText = (h: number | null | undefined, unit: 'hours' | 'days') =>

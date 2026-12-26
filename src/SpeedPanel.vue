@@ -43,15 +43,21 @@ const live = ref<Progress>();
 const progress = computed(() => (running.value ? (live.value?.percent ?? 0) : latest.value ? 100 : 0));
 const message = ref(''),
   error = ref('');
+const PHASE: Record<string, string> = {
+  prepare: '正在准备测试文件…',
+  random_read: '正在随机读取…',
+  random_write: '正在随机写入…',
+  seq_read: '正在连续读取…',
+  seq_write: '正在连续写入…',
+};
 const state = computed(() => {
   if (stopping.value) return '正在停止并清理…';
-  if (running.value)
-    return progress.value < 40 ? '正在准备测试文件…' : progress.value < 70 ? '正在随机读取…' : '正在随机写入…';
+  if (running.value) return PHASE[live.value?.phase ?? 'prepare'] ?? '正在测速…';
   if (latest.value)
     return '最近测速 · ' + speedMode(latest.value) + ' · ' + latest.value.volume + ' · ' + dateTime(latest.value.at);
   return message.value || '准备就绪';
 });
-// Official figures are shown as published. Sequential peaks and high-queue IOPS are not
+// Official figures are shown as published for reference. High-queue IOPS are not
 // comparable with the measured 4 KiB queue-depth-1 result.
 const specRows = computed(() => {
   const s = spec.value?.spec;
@@ -148,7 +154,7 @@ async function run() {
       <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use :href="'#' + graphic(d)" /></svg>
       <div>
         <strong>{{ driveName(d) }} · {{ d.model }}</strong>
-        <div id="speed-model">{{ d.kind }} · {{ d.size }}　/　4 KiB 随机 · 队列深度 1</div>
+        <div id="speed-model">{{ d.kind }} · {{ d.size }}　/　4 KiB 随机 + 1 MiB 连续 · 队列深度 1</div>
       </div>
       <button id="lookup" :disabled="running || looking" @click="requestAI('lookup', lookup)">
         <Icon name="spark" /><span>{{ looking ? '查询中…' : spec ? 'AI 更新参数' : 'AI 查官方参数' }}</span>
@@ -156,7 +162,7 @@ async function run() {
     </div>
     <div class="meters">
       <Meter
-        v-for="field in ['read', 'write'] as const"
+        v-for="field in ['read', 'write', 'seqRead', 'seqWrite'] as const"
         :field="field"
         :key="field"
         :kind="d.kind"
@@ -209,8 +215,8 @@ async function run() {
         </div>
       </dl>
       <p id="spec-note">
-        {{ spec.spec.note || '标称为特定条件下的峰值，仅作性能参考。' }}官方数值与实测的 4 KiB
-        队列深度 1 结果不可直接比较。
+        {{ spec.spec.note || '标称为特定条件下的峰值，仅作性能参考。' }}连续读写可与厂商标称顺序值对照；4 KiB
+        随机队列深度 1 结果不可与高队列 IOPS 直接比较。
       </p>
     </section>
     <div class="row speed-info">
@@ -243,7 +249,7 @@ async function run() {
           />
         </div>
         <div :class="{ 'warn-text': blocked }">
-          {{ blocked || '将写入 1 GiB 临时文件做随机读写测试，结束后自动清理，约需 1 分钟。' }}
+          {{ blocked || '将写入 1 GiB 临时文件做随机与连续读写测试，结束后自动清理，约需 1 分钟。' }}
         </div>
       </div>
       <button
@@ -263,7 +269,11 @@ async function run() {
       <div v-else>
         <div v-for="entry in speeds" :key="entry.id" class="record">
           <div>
-            <strong
+            <strong v-if="entry.seqRead != null && entry.seqWrite != null"
+              >随机 {{ speedText(entry.read) }} / {{ speedText(entry.write) }}　连续
+              {{ speedText(entry.seqRead) }} / {{ speedText(entry.seqWrite) }}</strong
+            >
+            <strong v-else
               >{{ speedMode(entry) }}读取 {{ speedText(entry.read) }}　{{
                 speedMode(entry)
               }}写入 {{ speedText(entry.write) }}</strong
