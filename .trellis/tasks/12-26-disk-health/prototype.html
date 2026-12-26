@@ -1,0 +1,4082 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>DiskLens · 硬盘健康检查 ｜ 交互原型</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: light;
+        --ink: #122443;
+        --sub: #4a6282;
+        --muted: #445f82;
+        --blue: #136cec;
+        --good: #008562;
+        --good-bg: #cbf6e9;
+        --warn: #ac5400;
+        --warn-bg: #ffebc7;
+        --base: #dcecff;
+        --glass: rgba(255, 255, 255, 0.54);
+        --line: #ffffffdf;
+        --thin: #4578ad27;
+        --hover: #ffffffaf;
+        --active: #f9fdffcc;
+        --track: #a5c1dc56;
+        --shade:
+          inset 0 1px 2px #fff9, inset 0 -1px 2px #fff6, 0 12px 36px -12px #3264a62b, 0 2px 5px #37639a08;
+        --gap: clamp(14px, 2.2vh, 22px);
+        --pad: clamp(20px, 2.85vh, 30px);
+        --radius: 26px;
+        --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+        --num: 'Segoe UI Variable Display', 'Segoe UI', 'Helvetica Neue', sans-serif;
+      }
+      [data-theme='dark'] {
+        color-scheme: dark;
+        --ink: #f0f6ff;
+        --sub: #bacce4;
+        --muted: #a4b9d3;
+        --blue: #74b8ff;
+        --good: #54ebba;
+        --good-bg: #105449a6;
+        --warn: #ffbc61;
+        --warn-bg: #663a1eaa;
+        --base: #07132b;
+        --glass: rgba(16, 30, 56, 0.6);
+        --line: #c2e7ff40;
+        --thin: #aacdf328;
+        --hover: #243f64cf;
+        --active: #1a3e6dcc;
+        --track: #08183888;
+        --shade:
+          inset 0 1px 1px #ffffff14, inset 0 -1px 2px #93bcff0a, 0 12px 40px -10px #02091f55,
+          0 2px 6px #00112c20;
+      }
+      body {
+        margin: 0;
+        min-height: 100svh;
+        padding: clamp(22px, 4.5vh, 55px) 5vw;
+        display: grid;
+        align-items: center;
+        font:
+          15px/1.45 var(--num),
+          'Microsoft YaHei UI',
+          'PingFang SC',
+          sans-serif;
+        background: var(--base);
+        color: var(--ink);
+        -webkit-font-smoothing: antialiased;
+        font-variant-numeric: tabular-nums;
+      }
+      button,
+      select {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+        border: 0;
+        background: none;
+        padding: 0;
+      }
+      button {
+        transition:
+          transform 0.26s var(--ease),
+          background-color 0.28s,
+          box-shadow 0.26s,
+          color 0.28s;
+      }
+      button:active {
+        transform: scale(0.97);
+      }
+      button:focus-visible,
+      select:focus-visible {
+        outline: 3px solid var(--blue);
+        outline-offset: 3px;
+      }
+      svg {
+        display: block;
+        overflow: visible;
+      }
+      .i {
+        width: 1.35em;
+        height: 1.35em;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.85;
+        flex: none;
+      }
+      .defs {
+        width: 0;
+        height: 0;
+        position: absolute;
+        overflow: hidden;
+      }
+      .wall {
+        position: fixed;
+        inset: 0;
+        z-index: -1;
+        overflow: hidden;
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse at 10% 2%, #f8fcff 0, transparent 54%),
+          linear-gradient(120deg, #cdeaff, #d8edff 43%, #b5d3ff 88%);
+      }
+      [data-theme='dark'] .wall {
+        background:
+          radial-gradient(ellipse at 26% 26%, #173351, transparent 56%),
+          linear-gradient(135deg, #0b1d37, #081126 60%, #10274a);
+      }
+      .wall svg {
+        width: 100%;
+        height: 100%;
+        opacity: 0.95;
+      }
+      [data-theme='dark'] .wall svg {
+        opacity: 0.87;
+        filter: saturate(1.15);
+      }
+      main {
+        margin: auto;
+        width: min(100%, 1112px);
+        min-width: 0;
+        display: grid;
+        gap: var(--gap);
+      }
+      header,
+      .row,
+      .brand,
+      .action,
+      .themes,
+      .icon-title,
+      .state,
+      .device,
+      .detail-button,
+      .chart-caption,
+      .tag,
+      .fact-val,
+      .metric-label {
+        display: flex;
+        align-items: center;
+      }
+      header,
+      .row,
+      .detail-button,
+      .chart-caption {
+        justify-content: space-between;
+      }
+      header {
+        margin: 0 2px clamp(2px, 1vh, 12px);
+      }
+      .brand {
+        gap: 11px;
+        font-size: 26px;
+        letter-spacing: -1.05px;
+        font-weight: 700;
+      }
+      .logo {
+        width: 42px;
+        filter: drop-shadow(0 5px 7px #0867d735);
+      }
+      .tag {
+        font:
+          500 12px/1.3 'Microsoft YaHei UI',
+          sans-serif;
+        letter-spacing: 0.3px;
+        padding: 5px 9px;
+        background: var(--track);
+        border-radius: 9px;
+        color: var(--sub);
+        margin: 4px 0 0 2px;
+      }
+      .action {
+        gap: 16px;
+      }
+      .themes {
+        position: relative;
+        background: var(--track);
+        padding: 4px;
+        border: 1px solid var(--line);
+        border-radius: 30px;
+        box-shadow: inset 0 1px 4px #0040780a;
+      }
+      .themes button {
+        width: 39px;
+        height: 33px;
+        display: grid;
+        place-items: center;
+        color: var(--sub);
+        isolation: isolate;
+      }
+      .themes button[aria-pressed='true'] {
+        color: var(--blue);
+      }
+      .themes:before {
+        content: '';
+        position: absolute;
+        width: 39px;
+        height: 33px;
+        border-radius: 20px;
+        background: #fff;
+        box-shadow: 0 2px 7px #22568727;
+        transition:
+          transform 0.45s var(--ease),
+          background 0.3s;
+      }
+      [data-theme='dark'] .themes:before {
+        transform: translateX(100%);
+        background: #31547c;
+      }
+      .scan {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        width: 132px;
+        height: 44px;
+        font-weight: 600;
+        border-radius: 24px;
+        color: white;
+        background: linear-gradient(169deg, #4199ff, #156ef6 64%, #125ae4);
+        box-shadow:
+          0 6px 16px #1768db35,
+          inset 0 1px 2px #ffffff91,
+          inset 0 -1px 2px #003fc43b;
+        border: 1px solid #1561cf36;
+      }
+      .scan:hover {
+        box-shadow:
+          0 9px 22px #1768db53,
+          inset 0 1px 2px #ffffff92;
+      }
+      .scan:disabled {
+        cursor: progress;
+      }
+      .scan .i {
+        width: 18px;
+        height: 18px;
+        stroke-width: 2.25;
+      }
+      .scan:hover:not(:disabled) .i {
+        transform: rotate(35deg);
+        transition: 0.3s;
+      }
+      .busy .scan .i {
+        animation: spin 1s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      [data-theme='dark'] #mist stop:first-child {
+        stop-color: #4472d7;
+        stop-opacity: 0.35;
+      }
+      [data-theme='dark'] #ice stop:nth-child(1) {
+        stop-color: #131f55;
+      }
+      [data-theme='dark'] #ice stop:nth-child(2) {
+        stop-color: #1a5188;
+      }
+      [data-theme='dark'] #ice stop:nth-child(3) {
+        stop-color: #173793;
+      }
+      [data-theme='dark'] #ice stop:nth-child(4) {
+        stop-color: #122256;
+      }
+      [data-theme='dark'] #wave stop:first-child {
+        stop-color: #0e1e4a;
+      }
+      [data-theme='dark'] #wave stop:nth-child(2) {
+        stop-color: #0b4664;
+      }
+      [data-theme='dark'] #wave stop:nth-child(3) {
+        stop-color: #086aa0;
+      }
+      [data-theme='dark'] #wave stop:nth-child(4) {
+        stop-color: #153076;
+      }
+      [data-theme='dark'] #wave stop:nth-child(5) {
+        stop-color: #0b1735;
+      }
+      [data-theme='dark'] #silk stop:first-child {
+        stop-color: #195296;
+      }
+      [data-theme='dark'] #silk stop:nth-child(2) {
+        stop-color: #103881;
+      }
+      [data-theme='dark'] #silk stop:nth-child(3) {
+        stop-color: #235dec;
+      }
+      [data-theme='dark'] #silk stop:last-child {
+        stop-color: #022345;
+      }
+      [data-theme='dark'] #threads {
+        opacity: 0.18;
+      }
+      .glass {
+        background: linear-gradient(135deg, #ffffff23, transparent 38% 65%, #ffffff15), var(--glass);
+        backdrop-filter: blur(22px) saturate(128%);
+        border: 1px solid var(--line);
+        border-radius: var(--radius);
+        box-shadow: var(--shade);
+      }
+      .devices {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: var(--gap);
+      }
+      .device {
+        position: relative;
+        text-align: left;
+        gap: clamp(7px, 1vw, 16px);
+        height: clamp(98px, 12.4vh, 120px);
+        border-radius: 22px;
+        padding: 0 clamp(14px, 1.5vw, 24px);
+        transition: 0.3s var(--ease);
+      }
+      .glass:not(dialog) {
+        position: relative;
+      }
+      .glass:not(dialog):before {
+        content: '';
+        position: absolute;
+        inset: 0;
+        pointer-events: none;
+        border-radius: inherit;
+        box-shadow:
+          inset 1px 1px 2px #ffffff68,
+          inset -1px -1px 1px #ffffff41;
+        background: radial-gradient(
+          320px circle at var(--x, -400px) var(--y, -400px),
+          #ffffff57,
+          transparent 80%
+        );
+        opacity: 0.52;
+        transition: opacity 0.35s;
+      }
+      .glass:not(dialog):hover:before {
+        opacity: 1;
+      }
+      .glass:not(dialog):not(:hover):before {
+        background: transparent;
+      }
+      [data-theme='dark'] .glass:not(dialog):before {
+        box-shadow:
+          inset 1px 1px 2px #ffffff20,
+          inset -1px -1px 1px #ffffff08;
+        background: radial-gradient(
+          320px circle at var(--x, -400px) var(--y, -400px),
+          #91d6ff18,
+          transparent 80%
+        );
+      }
+      .glass:not(dialog) > * {
+        position: relative;
+      }
+      .device:hover {
+        background: var(--hover);
+        transform: translateY(-3px);
+      }
+      .device:active {
+        transform: scale(0.985);
+      }
+      .device[aria-pressed='true'] {
+        background: var(--active);
+        box-shadow:
+          var(--shade),
+          0 0 0 1.7px #3288ff,
+          0 8px 24px #1378f51a;
+      }
+      .device[aria-pressed='true'] strong {
+        color: var(--blue);
+      }
+      .drive {
+        width: 29%;
+        max-width: 90px;
+        flex: none;
+        filter: drop-shadow(0 7px 5px #12365635);
+        transition: transform 0.5s var(--ease);
+      }
+      .device:hover .drive {
+        transform: translateY(-4px) rotate(-4deg);
+      }
+      .device strong {
+        display: block;
+        font-size: clamp(16px, 1.32vw, 19px);
+        letter-spacing: -0.3px;
+        font-weight: 650;
+        white-space: nowrap;
+      }
+      .device small {
+        display: block;
+        margin-top: 5px;
+        color: var(--sub);
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .device .status {
+        margin-left: auto;
+        display: grid;
+        place-items: center;
+        color: white;
+        background: linear-gradient(155deg, #36d8ac, #0bb98e);
+        width: 21px;
+        height: 21px;
+        border-radius: 50%;
+        flex: none;
+        box-shadow: 0 2px 6px #0bb98e22;
+      }
+      .status .i {
+        width: 14px;
+        height: 14px;
+        stroke-width: 3.2;
+      }
+      .status.warn {
+        background: linear-gradient(160deg, #ffbe44, #f58b19);
+        box-shadow: 0 2px 6px #f58b1926;
+      }
+      .board {
+        display: grid;
+        grid-template-columns: 0.93fr 1.45fr;
+        gap: var(--gap);
+        min-width: 0;
+      }
+      .score,
+      .temperature,
+      .fact {
+        padding: var(--pad) calc(var(--pad) + 3px);
+        min-width: 0;
+      }
+      .score {
+        position: relative;
+        isolation: isolate;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: space-between;
+        overflow: hidden;
+        background: radial-gradient(ellipse at 50% 42%, #47efd521, transparent 69%), var(--glass);
+      }
+      .score > .row {
+        width: 100%;
+      }
+      .icon-title,
+      .metric-label {
+        gap: 10px;
+        font-size: 17px;
+        font-weight: 600;
+        letter-spacing: 0.2px;
+        margin: 0;
+      }
+      .icon-title .i,
+      .metric-label .i {
+        color: var(--blue);
+        width: 23px;
+        height: 23px;
+      }
+      .help {
+        color: var(--muted);
+        display: grid;
+        place-items: center;
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        margin: -3px -4px -3px 0;
+      }
+      .help:hover,
+      .close:hover {
+        background: var(--track);
+      }
+      .help .i {
+        width: 19px;
+      }
+      .gauge {
+        position: relative;
+        width: min(100%, clamp(248px, 32.5vh, 316px));
+        aspect-ratio: 1;
+        display: grid;
+        place-items: center;
+        margin: 6px auto 10px;
+        --a: #10c68a;
+        --b: #00cfc0;
+        --c: #20a8ff;
+        --h: #00beae;
+      }
+      [data-theme='dark'] .gauge {
+        --a: #20e690;
+        --b: #04d8c3;
+        --c: #1ca6ff;
+      }
+      .caution .gauge {
+        --a: #ff773b;
+        --b: #ffa112;
+        --c: #ffce48;
+        --h: #ff9823;
+      }
+      .gauge svg.dial,
+      .gauge:before {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+      }
+      .gauge:before {
+        content: '';
+        inset: 15%;
+        height: auto;
+        width: auto;
+        border-radius: 50%;
+        background: linear-gradient(145deg, #ffffffad, #efffff45);
+        box-shadow:
+          inset 0 1px 4px #fff,
+          0 8px 28px #045a8830,
+          0 0 38px #96fff630;
+      }
+      [data-theme='dark'] .gauge:before {
+        background: linear-gradient(140deg, #234359e6, #0a243fde);
+        box-shadow:
+          inset 0 1px 3px #eeffff38,
+          0 0 40px #44ffff20;
+      }
+      .ring {
+        filter: drop-shadow(0 5px 7px color-mix(in srgb, var(--h) 32%, transparent));
+      }
+      #ticks {
+        stroke: var(--sub);
+        opacity: 0.42;
+      }
+      .reading {
+        position: relative;
+        display: grid;
+        justify-items: center;
+        gap: 9px;
+      }
+      .value {
+        line-height: 1.06;
+        letter-spacing: -0.065em;
+        font-size: clamp(70px, 9.6vh, 95px);
+        font-weight: 650;
+        position: relative;
+        padding-right: 0.05em;
+      }
+      .value small {
+        font:
+          500 17px/1.2 'Microsoft YaHei UI',
+          sans-serif;
+        letter-spacing: 0;
+        position: absolute;
+        bottom: 11%;
+        left: 105%;
+        color: var(--sub);
+      }
+      .state {
+        font-size: 16px;
+        color: var(--good);
+        font-weight: 600;
+        gap: 6px;
+      }
+      .state .i {
+        width: 20px;
+        height: 20px;
+      }
+      .caution .state,
+      .caution #time,
+      .warn-text {
+        color: var(--warn);
+      }
+      .model {
+        text-align: center;
+      }
+      .model strong {
+        font-size: 19px;
+        letter-spacing: -0.3px;
+        font-weight: 650;
+        display: block;
+      }
+      #time {
+        font-size: 13px;
+        color: var(--muted);
+        margin-top: 6px;
+      }
+      .stats {
+        display: grid;
+        min-width: 0;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-rows: 1fr auto;
+        gap: var(--gap);
+      }
+      .temperature {
+        grid-column: 1/-1;
+        display: flex;
+        flex-direction: column;
+        padding-bottom: calc(var(--pad) - 5px);
+      }
+      .period {
+        position: relative;
+        border-radius: 20px;
+        display: flex;
+        align-items: center;
+        color: var(--sub);
+        font-size: 13px;
+        margin: -4px -6px;
+      }
+      .period:hover {
+        background: var(--track);
+      }
+      .period select {
+        position: relative;
+        z-index: 1;
+        appearance: none;
+        padding: 6px 26px 6px 10px;
+        border-radius: 20px;
+      }
+      .period select option {
+        background: var(--base);
+      }
+      .period .i {
+        width: 15px;
+        position: absolute;
+        right: 6px;
+        pointer-events: none;
+      }
+      .temp-val {
+        display: flex;
+        align-items: center;
+        gap: 15px;
+        margin: 9px 0 8px;
+      }
+      .temp-val b {
+        font-size: clamp(40px, 5.4vh, 54px);
+        line-height: 1.22;
+        font-weight: 620;
+        letter-spacing: -1.5px;
+      }
+      .temp-val b span {
+        font-size: 0.62em;
+        letter-spacing: -0.8px;
+        margin-left: 3px;
+        font-weight: 500;
+      }
+      .normal {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--good);
+        background: var(--good-bg);
+        border-radius: 22px;
+        padding: 4px 11px;
+      }
+      .chart {
+        position: relative;
+        flex: 1;
+        min-height: clamp(94px, 13.6vh, 164px);
+        margin: 3px 7px 0 0;
+        cursor: crosshair;
+      }
+      .plot {
+        position: absolute;
+        inset: 0 0 0 42px;
+      }
+      .plot svg {
+        width: 100%;
+        height: 100%;
+        overflow: visible;
+        position: absolute;
+      }
+      .axis {
+        display: flex;
+        flex-direction: column;
+        position: absolute;
+        inset: 0;
+        justify-content: space-between;
+        pointer-events: none;
+      }
+      .axis span {
+        font-size: 12px;
+        line-height: 0;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        gap: 13px;
+      }
+      .axis span:after {
+        content: '';
+        flex: 1;
+        border-top: 1px dashed color-mix(in srgb, var(--muted) 26%, transparent);
+      }
+      .chart-caption {
+        font-size: 12px;
+        color: var(--muted);
+        margin: 13px 0 0 40px;
+      }
+      #curve {
+        stroke: #2686ff;
+        stroke-width: 3;
+        vector-effect: non-scaling-stroke;
+        fill: none;
+        stroke-linecap: round;
+      }
+      [data-theme='dark'] #curve {
+        stroke: #52abff;
+      }
+      .point {
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        transform: translate(-50%, -50%);
+        border-radius: 50%;
+        background: #217fff;
+        border: 2px solid white;
+        box-shadow: 0 0 0 5px #2686ff26;
+        pointer-events: none;
+      }
+      #tooltip {
+        position: absolute;
+        pointer-events: none;
+        bottom: 100%;
+        padding: 6px 10px;
+        border-radius: 9px;
+        background: #142f54;
+        color: white;
+        font-size: 13px;
+        white-space: nowrap;
+        transform: translate(-50%, -18px);
+        box-shadow: 0 5px 15px #05184425;
+      }
+      .fact {
+        position: relative;
+        overflow: hidden;
+        display: flex;
+        flex-direction: column;
+        gap: clamp(12px, 2.1vh, 22px);
+        justify-content: center;
+        min-height: clamp(128px, 16.6vh, 164px);
+      }
+      .fact .i {
+        color: #8556ee;
+      }
+      .fact:last-child .i {
+        color: #ed8624;
+      }
+      [data-theme='dark'] .fact .i {
+        color: #b398ff;
+      }
+      [data-theme='dark'] .fact:last-child .i {
+        color: #ffad5d;
+      }
+      .fact-val {
+        align-items: baseline;
+        gap: 9px;
+        font-size: clamp(32px, 4.55vh, 45px);
+        line-height: 1.14;
+        font-weight: 610;
+        letter-spacing: -1px;
+      }
+      .fact-val small {
+        font-size: 16px;
+        color: var(--sub);
+        font-weight: 500;
+        letter-spacing: 0;
+      }
+      .fact {
+        transition: transform 0.3s var(--ease);
+      }
+      .fact:hover {
+        transform: translateY(-2px);
+      }
+      .detail {
+        border-radius: 21px;
+      }
+      .detail-button {
+        width: 100%;
+        padding: 0 calc(var(--pad) + 3px);
+        min-height: clamp(64px, 8.2vh, 78px);
+        border-radius: inherit;
+      }
+      .detail-button:hover {
+        background: #ffffff17;
+      }
+      .detail-button:active {
+        transform: scale(0.993);
+      }
+      .detail-button .icon-title {
+        font-size: 16px;
+      }
+      .detail-button small {
+        font-size: 13px;
+        font-weight: 500;
+        color: var(--muted);
+        letter-spacing: 0.6px;
+        margin-left: 3px;
+      }
+      .detail-button > .i {
+        transition: transform 0.4s;
+        color: var(--sub);
+      }
+      .detail-button[aria-expanded='true'] > .i {
+        transform: rotate(180deg);
+      }
+      .expand {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition:
+          grid-template-rows 0.45s var(--ease),
+          opacity 0.4s;
+      }
+      .expand.open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+      .table-wrap {
+        overflow: hidden;
+        min-height: 0;
+        padding: 0 calc(var(--pad) + 3px);
+      }
+      table {
+        border-collapse: collapse;
+        width: 100%;
+        margin-bottom: 16px;
+        text-align: left;
+        font-size: 14px;
+      }
+      th,
+      td {
+        border-top: 1px solid var(--thin);
+        padding: 13px 10px;
+      }
+      th {
+        color: var(--sub);
+        font-weight: 500;
+      }
+      td:first-child {
+        font-weight: 550;
+      }
+      td:nth-child(2) {
+        color: var(--sub);
+        font-size: 13px;
+      }
+      td:last-child,
+      th:last-child {
+        text-align: right;
+      }
+      td:last-child {
+        color: var(--good);
+        font-weight: 600;
+      }
+      td.muted:last-child {
+        color: var(--sub);
+        font-weight: 400;
+      }
+      tr.attention td:last-child {
+        color: var(--warn);
+      }
+      dialog {
+        color: var(--ink);
+        padding: 28px;
+        width: min(90vw, 400px);
+        background: var(--base) !important;
+      }
+      dialog::backdrop {
+        background: #081b3955;
+        backdrop-filter: blur(6px);
+      }
+      dialog[open] {
+        animation: enter 0.28s var(--ease);
+      }
+      dialog p {
+        margin: 16px 0 0;
+        color: var(--sub);
+        line-height: 1.75;
+      }
+      .close {
+        border-radius: 50%;
+        padding: 5px;
+      }
+      @keyframes enter {
+        from {
+          opacity: 0;
+          transform: translateY(12px) scale(0.987);
+        }
+      }
+      @media (min-width: 711px) and (max-height: 760px) {
+        body {
+          padding-block: 18px;
+        }
+        :root {
+          --gap: 14px;
+          --pad: 20px;
+        }
+        header {
+          margin-bottom: 2px;
+        }
+        .device {
+          height: 90px;
+        }
+        .gauge {
+          width: 230px;
+        }
+        .value {
+          font-size: 65px;
+        }
+        .chart {
+          min-height: 90px;
+        }
+        .fact {
+          min-height: 118px;
+        }
+        .detail-button {
+          min-height: 60px;
+        }
+      }
+      @keyframes breathe {
+        50% {
+          opacity: 0.4;
+          transform: scale(0.97);
+        }
+      }
+      .busy .reading {
+        animation: breathe 1s ease-in-out infinite;
+      }
+      .busy .ring {
+        animation: spin 1.2s linear infinite;
+        transform-origin: center;
+      }
+      header,
+      .device,
+      .score,
+      .temperature,
+      .fact,
+      .detail {
+        animation: enter 0.65s var(--ease) backwards;
+      }
+      .device {
+        animation-delay: 0.05s;
+      }
+      .score {
+        animation-delay: 0.1s;
+      }
+      .temperature {
+        animation-delay: 0.15s;
+      }
+      .fact {
+        animation-delay: 0.2s;
+      }
+      .detail {
+        animation-delay: 0.25s;
+      }
+      ::view-transition-old(root),
+      ::view-transition-new(root) {
+        animation-duration: 0.38s;
+      }
+      @media (max-width: 1050px) {
+        body {
+          padding-inline: 3vw;
+        }
+        .board {
+          grid-template-columns: 0.88fr 1.3fr;
+        }
+        .device {
+          padding: 0 13px;
+        }
+        .device .status {
+          width: 17px;
+          height: 17px;
+        }
+        .device small {
+          font-size: 12px;
+        }
+        .drive {
+          width: 26%;
+        }
+        .score,
+        .temperature,
+        .fact {
+          padding-inline: 21px;
+        }
+        .gauge {
+          max-width: 272px;
+        }
+        .value {
+          font-size: 76px;
+        }
+      }
+      @media (max-width: 820px) {
+        :root {
+          --gap: 12px;
+          --pad: 18px;
+          --radius: 21px;
+        }
+        .drive {
+          width: 23%;
+        }
+        .device {
+          height: 84px;
+          padding-inline: 10px;
+        }
+        .device strong,
+        .metric-label,
+        .icon-title {
+          font-size: 15px;
+        }
+        .device .status {
+          width: 15px;
+          height: 15px;
+        }
+        .device small {
+          font-size: 11px;
+        }
+        .score,
+        .temperature,
+        .fact {
+          padding-inline: 16px;
+        }
+        .fact {
+          min-height: 112px;
+        }
+        .fact-val {
+          font-size: 31px;
+        }
+        .fact-val small {
+          font-size: 14px;
+        }
+        .value {
+          font-size: 65px;
+        }
+        .reading {
+          gap: 5px;
+        }
+        .state {
+          font-size: 14px;
+        }
+        .model strong {
+          font-size: 17px;
+        }
+        .chart {
+          min-height: 95px;
+        }
+      }
+      @media (max-width: 710px) {
+        body {
+          padding: 20px 4vw;
+        }
+        .board {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .device {
+          flex-direction: column;
+          height: auto;
+          padding: 12px 2px 10px;
+          text-align: center;
+          border-radius: 17px;
+          gap: 3px;
+        }
+        .drive {
+          width: 54px;
+        }
+        .glass.device .status {
+          position: absolute;
+          top: 10px;
+          right: 8px;
+          width: 13px;
+          height: 13px;
+        }
+        .device strong {
+          font-size: 13px;
+        }
+        .device small {
+          font-size: 10px;
+          margin-top: 3px;
+        }
+        .brand {
+          font-size: 20px;
+          gap: 6px;
+        }
+        .logo {
+          width: 32px;
+        }
+        .tag {
+          font-size: 10px;
+          padding: 4px;
+        }
+        .action {
+          gap: 8px;
+        }
+        .scan {
+          width: 38px;
+          height: 38px;
+        }
+        .scan span {
+          display: none;
+        }
+        .themes {
+          padding: 3px;
+        }
+        .themes:before,
+        .themes button {
+          height: 30px;
+          width: 31px;
+        }
+        .themes .i {
+          width: 17px;
+        }
+        .gauge {
+          width: 225px;
+          margin: 0 auto 6px;
+        }
+        .model strong {
+          font-size: 16px;
+        }
+        .temperature {
+          padding-bottom: 16px;
+        }
+        .fact-val {
+          font-size: 28px;
+          gap: 6px;
+        }
+        .fact {
+          gap: 11px;
+          min-height: 100px;
+        }
+        .metric-label {
+          font-size: 14px;
+          gap: 6px;
+        }
+        .metric-label .i {
+          width: 19px;
+        }
+        .table-wrap {
+          padding-inline: 10px;
+        }
+        th,
+        td {
+          padding: 11px 4px;
+          font-size: 12px;
+        }
+        td:nth-child(2),
+        th:nth-child(2) {
+          display: none;
+        }
+        .devices {
+          gap: 8px;
+        }
+        .chart {
+          min-height: 108px;
+        }
+      }
+      @media (max-width: 385px) {
+        .tag {
+          font-size: 9px;
+        }
+        .device small {
+          font-size: 9px;
+        }
+        .device strong {
+          font-size: 12px;
+        }
+        .brand {
+          font-size: 17px;
+        }
+        .fact {
+          padding: 12px;
+        }
+        .fact-val {
+          font-size: 25px;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after,
+        ::view-transition-old(root),
+        ::view-transition-new(root) {
+          animation: none !important;
+          transition: none !important;
+          scroll-behavior: auto !important;
+        }
+      }
+      .speed-launch {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 44px;
+        padding: 0 18px;
+        color: var(--blue);
+        font-weight: 600;
+      }
+      .speed-launch:hover,
+      #run-test:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.05);
+      }
+      .speed-launch:disabled {
+        opacity: 0.55;
+        cursor: progress;
+      }
+      #speed {
+        width: min(94vw, 600px);
+        padding: 26px 30px;
+        background: linear-gradient(135deg, var(--active), var(--glass)), var(--base) !important;
+      }
+      #speed::backdrop {
+        backdrop-filter: blur(8px);
+        background: #0618304d;
+      }
+      .speed-drive {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 20px 0 16px;
+      }
+      .speed-drive .drive {
+        width: 66px;
+      }
+      .speed-drive strong {
+        font-size: 16px;
+        font-weight: 650;
+      }
+      #speed-model,
+      #speed-note,
+      .speed-info {
+        color: var(--sub);
+        font-size: 13px;
+      }
+      .meters {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 14px;
+      }
+      .meter {
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background:
+          radial-gradient(
+            ellipse at bottom,
+            color-mix(in srgb, var(--stroke) 14%, transparent),
+            transparent 78%
+          ),
+          var(--glass);
+        box-shadow: var(--shade);
+        padding: 20px 12px;
+        --stroke: #1b84ff;
+        --start: #5dd5ff;
+      }
+      #write-speed {
+        --stroke: #02bb93;
+        --start: #70e9b6;
+      }
+      .meter .metric-label {
+        justify-content: center;
+        font-size: 15px;
+        gap: 7px;
+      }
+      .meter .metric-label:before {
+        content: '';
+        width: 8px;
+        height: 8px;
+        border-radius: 100%;
+        background: var(--stroke);
+      }
+      .speed-gauge {
+        position: relative;
+        display: grid;
+        place-items: center;
+        max-width: 210px;
+        margin: 14px auto 0;
+      }
+      .speed-gauge svg {
+        width: 100%;
+        grid-area: 1/1;
+      }
+      .speed-reading {
+        grid-area: 1/1;
+        text-align: center;
+        padding-top: 16%;
+      }
+      .speed-reading b {
+        font-size: clamp(24px, 6vw, 40px);
+        letter-spacing: -0.04em;
+        font-weight: 620;
+        line-height: 1.2;
+      }
+      .speed-reading small {
+        display: block;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      .speed-line {
+        filter: drop-shadow(0 3px 4px color-mix(in srgb, var(--stroke) 30%, transparent));
+      }
+      .speed-info {
+        margin: 24px 0 10px;
+      }
+      #speed-state {
+        color: var(--ink);
+        font-weight: 600;
+      }
+      .progress {
+        height: 6px;
+        border-radius: 6px;
+        background: var(--track);
+        overflow: hidden;
+      }
+      .progress div {
+        height: 100%;
+        width: 100%;
+        transform-origin: left;
+        transform: scaleX(0);
+        border-radius: inherit;
+        background: linear-gradient(90deg, #2887ff, #03c3a2);
+      }
+      .speed-footer {
+        margin-top: 24px;
+        gap: 14px;
+      }
+      #run-test {
+        min-width: 122px;
+        height: 43px;
+        border-radius: 28px;
+        font-weight: 600;
+        background: linear-gradient(165deg, #3899ff, #1265ef);
+        color: white;
+        box-shadow: 0 5px 12px #0762df29;
+      }
+      #run-test.stop {
+        background: var(--warn-bg);
+        color: var(--warn);
+        box-shadow: none;
+      }
+      .question {
+        display: inline-grid;
+        vertical-align: middle;
+        place-items: center;
+        width: 26px;
+        height: 26px;
+        color: var(--muted);
+        margin: -3px 0 -3px 4px;
+        border-radius: 50%;
+      }
+      .question:after {
+        content: '?';
+        display: grid;
+        place-items: center;
+        width: 15px;
+        height: 15px;
+        border: 1.3px solid currentColor;
+        border-radius: 50%;
+        font: 600 12px/1 var(--num);
+      }
+      .question:hover,
+      .question[aria-expanded='true'] {
+        color: var(--blue);
+        background: var(--track);
+      }
+      #hint {
+        position: fixed;
+        z-index: 10;
+        width: min(298px, calc(100vw - 28px));
+        padding: 15px 17px;
+        border-radius: 16px;
+        box-shadow:
+          0 8px 30px #081c4440,
+          0 0 0 1px var(--line);
+        background: #f9fcff;
+        font-size: 14px;
+        line-height: 1.7;
+        color: var(--sub);
+        --tip-color: #f9fcff;
+        pointer-events: auto;
+      }
+      [data-theme='dark'] #hint {
+        background: #203c60;
+        --tip-color: #203c60;
+      }
+      #hint strong {
+        display: block;
+        color: var(--ink);
+        font-size: 15px;
+        margin-bottom: 5px;
+      }
+      #hint:before {
+        content: '';
+        position: absolute;
+        width: 12px;
+        height: 12px;
+        background: var(--tip-color);
+        transform: rotate(45deg);
+        left: var(--arrow);
+        top: var(--top);
+      }
+      #hint:not([hidden]) {
+        animation: enter 0.2s var(--ease);
+      }
+      @media (max-width: 710px) {
+        .speed-launch {
+          width: 38px;
+          height: 38px;
+          padding: 0;
+        }
+        .speed-launch span {
+          display: none;
+        }
+        #speed {
+          padding: 18px 14px;
+        }
+        .speed-drive {
+          margin: 12px 0;
+        }
+        .meter {
+          padding: 15px 5px;
+          border-radius: 16px;
+        }
+        .meters {
+          gap: 8px;
+        }
+        .speed-gauge {
+          margin-top: 7px;
+        }
+        .speed-reading small {
+          font-size: 11px;
+        }
+        #run-test {
+          min-width: 96px;
+          font-size: 14px;
+        }
+        .speed-footer {
+          margin-top: 16px;
+        }
+        #speed-note {
+          font-size: 12px;
+        }
+      }
+      @media (max-width: 365px) {
+        .brand .tag {
+          display: none;
+        }
+        .action {
+          gap: 5px;
+        }
+        .speed-launch,
+        .scan {
+          width: 34px;
+          height: 34px;
+        }
+      }
+
+      .action {
+        gap: 11px;
+      }
+      .icon-btn {
+        display: grid;
+        place-items: center;
+        width: 43px;
+        height: 43px;
+        color: var(--sub);
+        border-radius: 50%;
+      }
+      .icon-btn:hover,
+      .speed-launch:hover {
+        background: var(--hover);
+        color: var(--blue);
+      }
+      .panel {
+        width: min(94vw, 550px);
+        background: linear-gradient(130deg, var(--active), var(--glass)), var(--base) !important;
+      }
+      dialog {
+        max-height: 92vh;
+        overflow: auto;
+        overscroll-behavior: contain;
+        scrollbar-width: thin;
+      }
+      dialog[open]::backdrop {
+        backdrop-filter: blur(7px);
+      }
+      .sub,
+      #settings summary,
+      .log summary span,
+      .when {
+        font-size: 13px;
+        color: var(--sub);
+        font-weight: 400;
+      }
+      .log,
+      #advanced {
+        border-top: 1px solid var(--thin);
+        margin-top: 22px;
+        padding-top: 17px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      .log summary span {
+        padding: 3px 8px;
+        border-radius: 10px;
+        background: var(--track);
+        margin-left: 4px;
+      }
+      .log > div {
+        margin-top: 12px;
+      }
+      .record {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 0;
+        border-top: 1px solid var(--thin);
+        font-size: 14px;
+      }
+      .record > div,
+      .record details {
+        flex: 1;
+        min-width: 0;
+        overflow-wrap: anywhere;
+      }
+      .record .i {
+        width: 17px;
+      }
+      .when {
+        display: block;
+        margin-top: 4px;
+        font-size: 12px;
+      }
+      .delete {
+        padding: 8px;
+        color: var(--sub);
+        border-radius: 11px;
+      }
+      .delete:hover {
+        color: #e74f46;
+        background: #ff66661c;
+      }
+      #remove {
+        width: min(380px, 92vw);
+      }
+      #remove .row {
+        margin-top: 18px;
+      }
+      #confirm-remove {
+        background: #ce403c;
+      }
+      .primary,
+      #discover {
+        height: 42px;
+        border-radius: 22px;
+        font-weight: 600;
+        padding: 0 19px;
+        font-size: 14px;
+        white-space: nowrap;
+        background: linear-gradient(160deg, #328dff, #155cdc);
+        color: white;
+      }
+      .primary:disabled,
+      #discover:disabled {
+        opacity: 0.6;
+      }
+      #discover,
+      #choose-model {
+        background: var(--track);
+        color: var(--blue);
+        border-radius: 14px;
+      }
+      #choose-model {
+        padding: 10px 12px;
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        min-width: 0;
+        font-size: 14px;
+      }
+      #choose-model span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .ai-toolbar,
+      .model-picker {
+        gap: 12px;
+      }
+      .advice {
+        background: var(--glass);
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        margin-top: 16px;
+        padding: 16px 18px;
+        font-size: 14px;
+        line-height: 1.75;
+      }
+      .advice h3 {
+        margin: 0 0 4px;
+        font-size: 15px;
+        color: var(--blue);
+      }
+      .advice h3:nth-of-type(2) {
+        margin-top: 12px;
+        color: var(--good);
+      }
+      .advice .when {
+        margin-top: 12px;
+      }
+      #ai-form label {
+        display: block;
+        font-size: 14px;
+        margin-top: 16px;
+        color: var(--sub);
+        font-weight: 500;
+      }
+      #ai-form :is(select, input:not([type='checkbox'])),
+      textarea {
+        display: block;
+        margin-top: 7px;
+        width: 100%;
+        background: var(--glass);
+        border: 1px solid var(--thin);
+        border-radius: 12px;
+        padding: 10px 12px;
+        min-height: 43px;
+        font: inherit;
+        color: var(--ink);
+      }
+      #ai-form option {
+        color: var(--ink);
+        background: var(--base);
+      }
+      #ai-form [hidden] {
+        display: none !important;
+      }
+      #config-status {
+        margin: 14px 0;
+        min-height: 18px;
+      }
+      .model-picker {
+        display: flex;
+        align-items: flex-end;
+      }
+      .model-picker label {
+        flex: 1;
+        min-width: 0;
+      }
+      .option input {
+        accent-color: var(--blue);
+        vertical-align: middle;
+        margin-right: 7px;
+      }
+      #toast {
+        position: fixed;
+        z-index: 20;
+        bottom: 30px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 12px 20px;
+        border-radius: 22px;
+        background: var(--ink);
+        color: var(--base);
+        font-size: 14px;
+        text-align: center;
+        box-shadow: 0 6px 22px #06183038;
+      }
+      @media (max-width: 910px) {
+        .action {
+          gap: 8px;
+        }
+        .speed-launch {
+          padding: 0;
+          width: 42px;
+        }
+        .speed-launch span {
+          display: none;
+        }
+      }
+      @media (max-width: 710px) {
+        header {
+          flex-wrap: wrap;
+          gap: 14px;
+        }
+        .action {
+          gap: 6px;
+        }
+        .icon-btn,
+        .speed-launch {
+          width: 38px;
+          height: 38px;
+        }
+      }
+      @media (max-width: 550px) {
+        .action {
+          width: 100%;
+          justify-content: space-between;
+        }
+        .brand .tag {
+          display: inline-flex;
+        }
+        .panel {
+          padding: 19px 15px;
+        }
+        .primary,
+        #discover {
+          padding: 0 13px;
+        }
+        #toast {
+          width: max-content;
+          max-width: 90%;
+        }
+        .record {
+          font-size: 13px;
+        }
+        #choose-model {
+          font-size: 12px;
+        }
+      }
+      #compare {
+        width: min(94vw, 810px);
+        padding: 25px 30px 22px;
+        --side: 132px;
+      }
+      .pair-head,
+      .pair-line {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) var(--side) minmax(0, 1fr);
+        align-items: center;
+        justify-items: center;
+        text-align: center;
+      }
+      .pair-head {
+        margin: 22px 0 12px;
+      }
+      .pair-choice {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        background: var(--glass);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        box-shadow: var(--shade);
+        padding: 14px 10px;
+        width: 100%;
+        text-align: left;
+      }
+      .pair-choice .drive {
+        width: 26%;
+      }
+      .pair-choice > div {
+        min-width: 0;
+      }
+      .pick {
+        position: relative;
+        width: max-content;
+        max-width: 100%;
+        color: var(--blue);
+      }
+      .pick select {
+        font-weight: 650;
+        max-width: 100%;
+        appearance: none;
+        padding: 4px 26px 4px 0;
+        font-size: 17px;
+      }
+      .pick select option {
+        color: var(--ink);
+        background: var(--base);
+      }
+      .pick select option:disabled {
+        color: var(--muted);
+      }
+      .pick .i {
+        position: absolute;
+        pointer-events: none;
+        width: 16px;
+        right: 3px;
+        top: 50%;
+        transform: translateY(-50%);
+      }
+      .pair-choice .sub {
+        font-size: 13px;
+        overflow-wrap: anywhere;
+      }
+      #swap {
+        width: 42px;
+        height: 42px;
+        border-radius: 50%;
+        box-shadow: var(--shade);
+        border: 1px solid var(--line);
+        color: var(--blue);
+        background: var(--glass);
+        display: grid;
+        place-items: center;
+      }
+      #swap:hover {
+        background: var(--hover);
+        transform: rotate(180deg);
+      }
+      #swap:active {
+        transform: rotate(180deg) scale(0.93);
+      }
+      .pair-line {
+        min-height: 43px;
+        font-size: 15px;
+        font-weight: 600;
+      }
+      .pair-line:not(:first-child) {
+        border-top: 1px solid var(--thin);
+      }
+      .pair-line > span:nth-child(2) {
+        color: var(--sub);
+        font-weight: 500;
+        font-size: 14px;
+      }
+      .pair-score {
+        padding: 5px 0 16px;
+      }
+      .pair-grade {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        color: var(--good);
+      }
+      .pair-grade.warn {
+        color: var(--warn);
+      }
+      .pair-ring {
+        width: 76px;
+        aspect-ratio: 1;
+        position: relative;
+        display: grid;
+        place-items: center;
+        background: var(--glass);
+        border-radius: 50%;
+        box-shadow: var(--shade);
+      }
+      .pair-ring svg {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        transform: rotate(-90deg);
+      }
+      .pair-ring b {
+        font-weight: 650;
+        font-size: 28px;
+        color: var(--ink);
+        letter-spacing: -1px;
+      }
+      .pair-grade small {
+        display: block;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--muted);
+        margin-top: 4px;
+      }
+      .pair-grade.warn small {
+        color: var(--warn);
+      }
+      .pair-line .none {
+        font-weight: 400;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .pair-speed {
+        padding: 10px 0 7px;
+        min-height: 56px;
+      }
+      .pair-speed > div {
+        width: 80%;
+      }
+      .pair-speed small {
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--sub);
+      }
+      .pair-speed i {
+        display: block;
+        margin-top: 6px;
+        height: 5px;
+        border-radius: 6px;
+        background: var(--track);
+        overflow: hidden;
+      }
+      .pair-speed i:before {
+        content: '';
+        display: block;
+        height: 100%;
+        width: var(--ratio);
+        background: linear-gradient(90deg, #62beff, #2477ff);
+        border-radius: 6px;
+        animation: extend 0.5s var(--ease) backwards;
+        transform-origin: left;
+      }
+      .pair-speed:last-child i:before {
+        background: linear-gradient(90deg, #47dacf, #08b48b);
+      }
+      @keyframes extend {
+        from {
+          transform: scaleX(0);
+        }
+      }
+      .pair-actions {
+        margin-top: 3px;
+        padding-top: 12px;
+      }
+      .pair-actions button {
+        padding: 7px 14px;
+        background: var(--track);
+        color: var(--blue);
+        border-radius: 14px;
+        font-size: 13px;
+      }
+      .pair-actions button:hover {
+        background: var(--hover);
+      }
+      .pair-actions small {
+        display: block;
+        font-size: 12px;
+        color: var(--sub);
+        font-weight: 400;
+        margin-top: 2px;
+      }
+      @media (max-width: 1060px) and (min-width: 911px) {
+        .action {
+          gap: 8px;
+        }
+        .speed-launch {
+          padding-inline: 11px;
+        }
+        .scan {
+          width: 116px;
+        }
+        .brand .tag {
+          display: none;
+        }
+      }
+      @media (max-width: 760px) {
+        #compare {
+          --side: 96px;
+          padding: 20px 14px;
+        }
+        .pair-choice {
+          gap: 6px;
+        }
+        .pair-choice .sub {
+          font-size: 12px;
+        }
+        .pair-grade {
+          gap: 8px;
+        }
+        .pair-ring {
+          width: 58px;
+        }
+        .pair-ring b {
+          font-size: 22px;
+        }
+        .pair-line {
+          font-size: 14px;
+        }
+        .pair-line > span:nth-child(2) {
+          font-size: 13px;
+        }
+      }
+      @media (max-width: 620px) {
+        #compare {
+          --side: 76px;
+          padding-inline: 10px;
+        }
+        .pair-head {
+          grid-template-columns: minmax(0, 1fr) 48px minmax(0, 1fr);
+          margin: 14px 0 6px;
+        }
+        .pair-choice,
+        .pair-grade {
+          flex-direction: column;
+          text-align: center;
+          gap: 4px;
+        }
+        .pair-choice {
+          padding: 8px 2px;
+          border-radius: 14px;
+        }
+        .pick {
+          margin: auto;
+        }
+        .pick select {
+          font-size: 13px;
+          padding-right: 18px;
+        }
+        .pick .i {
+          right: 0;
+          width: 14px;
+        }
+        .pair-choice .drive {
+          width: 47px;
+        }
+        .pair-choice .sub {
+          font-size: 10px;
+        }
+        #swap {
+          width: 34px;
+          height: 34px;
+        }
+        .pair-line {
+          font-size: 12px;
+          min-height: 39px;
+        }
+        .pair-line > span:nth-child(2),
+        .pair-line .none,
+        .pair-grade small,
+        .pair-speed small {
+          font-size: 11px;
+        }
+        .pair-actions button {
+          padding: 6px 7px;
+          font-size: 12px;
+        }
+        .pair-actions small {
+          font-size: 10px;
+        }
+        .pair-score {
+          padding-bottom: 10px;
+        }
+        .pair-speed > div {
+          width: 95%;
+        }
+      }
+      @media (max-width: 610px) {
+        .action {
+          width: 100%;
+          justify-content: space-between;
+          gap: 3px;
+        }
+      }
+      @media (max-width: 370px) {
+        .action .icon-btn,
+        .action .speed-launch,
+        .action .scan {
+          width: 32px;
+          height: 32px;
+        }
+        .themes button,
+        .themes:before {
+          width: 27px;
+          height: 26px;
+        }
+      }
+      @media (min-width: 621px) and (max-height: 760px) {
+        #compare {
+          padding-block: 18px;
+        }
+        .pair-head {
+          margin: 12px 0 8px;
+        }
+        .pair-choice {
+          padding-block: 8px;
+        }
+        .pair-line {
+          min-height: 39px;
+        }
+        .pair-score {
+          padding-block: 4px 10px;
+        }
+        .pair-speed {
+          min-height: 49px;
+          padding-block: 7px;
+        }
+      }
+      @media (min-width: 711px) and (max-width: 785px) {
+        .action .scan {
+          width: 42px;
+        }
+        .action .scan span {
+          display: none;
+        }
+        .brand .tag {
+          display: none;
+        }
+      }
+      #lookup {
+        margin-left: auto;
+        display: inline-flex;
+        justify-content: center;
+        align-items: center;
+        gap: 6px;
+        padding: 9px 13px;
+        white-space: nowrap;
+        border-radius: 24px;
+        border: 1px solid var(--line);
+        background: var(--active);
+        box-shadow: var(--shade);
+        color: var(--blue);
+        font-size: 13px;
+        font-weight: 600;
+      }
+      #lookup:hover {
+        transform: translateY(-1px);
+        background: var(--hover);
+      }
+      #lookup:disabled {
+        cursor: progress;
+        opacity: 0.75;
+      }
+      #lookup:disabled .i {
+        animation: spin 2s linear infinite;
+      }
+      #spec-info {
+        font-size: 12px;
+        color: var(--sub);
+        margin-top: 8px;
+      }
+      #spec-info .row {
+        gap: 8px;
+        justify-content: flex-start;
+        flex-wrap: wrap;
+      }
+      #spec-link {
+        color: var(--blue);
+        font-weight: 600;
+        text-decoration: none;
+      }
+      #spec-link:hover {
+        text-decoration: underline;
+      }
+      #spec-time {
+        margin-left: auto;
+      }
+      #spec-note {
+        font-size: 12px;
+      }
+      #clear-spec {
+        padding: 5px;
+      }
+      #clear-spec .i {
+        width: 15px;
+        height: 15px;
+      }
+      .spec-metrics:not(:empty) {
+        margin: 8px 2px 0;
+        padding-top: 11px;
+        border-top: 1px solid var(--thin);
+        text-align: center;
+        color: var(--sub);
+        font-size: 13px;
+      }
+      .spec-metrics b {
+        color: var(--ink);
+        font-weight: 650;
+        margin-left: 5px;
+      }
+      .spec-relative {
+        margin-top: 7px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        font-size: 12px;
+        flex-wrap: wrap;
+      }
+      .spec-relative strong {
+        color: var(--blue);
+        background: color-mix(in srgb, var(--stroke) 11%, transparent);
+        border-radius: 20px;
+        padding: 4px 10px;
+        font-size: 13px;
+      }
+      #write-speed .spec-relative strong {
+        color: var(--good);
+      }
+      #speed.has-spec .speed-info {
+        margin-top: 15px;
+      }
+      #speed.has-spec .speed-gauge {
+        max-width: 185px;
+        margin-top: 6px;
+      }
+      #speed.has-spec .meter {
+        padding-block: 15px;
+      }
+      #speed.has-spec .speed-footer,
+      #speed.has-spec .log {
+        margin-top: 16px;
+      }
+      @media (max-height: 760px) and (min-width: 561px) {
+        #speed.has-spec {
+          padding-block: 18px;
+        }
+        #speed.has-spec .speed-drive {
+          margin: 10px 0;
+        }
+        #speed.has-spec .speed-gauge {
+          max-width: 164px;
+        }
+        #speed.has-spec .speed-reading b {
+          font-size: 34px;
+        }
+        #speed.has-spec .log {
+          padding-top: 11px;
+        }
+      }
+      @media (max-width: 560px) {
+        #speed .speed-drive {
+          flex-wrap: wrap;
+          gap: 7px;
+        }
+        #speed .speed-drive .drive {
+          width: 46px;
+        }
+        #speed .speed-drive strong {
+          font-size: 14px;
+        }
+        #speed-model {
+          font-size: 11px;
+        }
+        #lookup {
+          padding: 7px 12px;
+          font-size: 12px;
+        }
+        #speed .meter {
+          padding-inline: 4px;
+        }
+        .spec-metrics:not(:empty) {
+          font-size: 11px;
+          padding-top: 6px;
+        }
+        .spec-metrics b {
+          display: block;
+          margin: 2px 0 0;
+        }
+        .spec-relative {
+          flex-direction: column;
+          gap: 3px;
+          font-size: 11px;
+        }
+        .spec-relative strong {
+          font-size: 12px;
+          padding: 3px 8px;
+        }
+        #spec-info .row {
+          gap: 3px;
+        }
+        #spec-time {
+          font-size: 11px;
+        }
+        #spec-note {
+          font-size: 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <svg class="defs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <defs>
+        <symbol id="sun" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="4.3" />
+          <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5" />
+        </symbol>
+        <symbol id="moon" viewBox="0 0 24 24">
+          <path d="M20.7 14A9 9 0 0 1 10 3.2 9 9 0 1 0 20.7 14Z" />
+        </symbol>
+        <symbol id="spark" viewBox="0 0 24 24">
+          <path d="M10 3q1 9 9 10-8 1-9 9-1-8-9-9 8-1 9-10ZM19 2v6m-3-3h6" />
+        </symbol>
+        <symbol id="config" viewBox="0 0 24 24">
+          <path
+            d="m10 2-.6 2.3-2 .95L5 4.5l-2.4 4L4.5 10v4l-1.9 1.5 2.4 4 2.4-.75 2 .95L10 22h4l.6-2.3 2-.95 2.4.75 2.4-4-1.9-1.5v-4l1.9-1.5-2.4-4-2.4.75-2-.95L14 2Z"
+          />
+          <circle cx="12" cy="12" r="3.3" />
+        </symbol>
+        <symbol id="copy" viewBox="0 0 24 24">
+          <rect x="8" y="8" width="13" height="13" rx="3" />
+          <path d="M15 5V4a2 2 0 0 0-2-2H5a3 3 0 0 0-3 3v8a2 2 0 0 0 2 2h1" />
+        </symbol>
+        <symbol id="trash" viewBox="0 0 24 24">
+          <path d="M3 6h18m-12 0V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />
+        </symbol>
+        <symbol id="pair-icon" viewBox="0 0 24 24">
+          <path
+            d="M12 2v20M9 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h5m6-14h5a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-5"
+          />
+          <path d="M6 15h1m10 0h1" />
+        </symbol>
+        <symbol id="swap-icon" viewBox="0 0 24 24"><path d="M3 8h18l-5-5m5 13H3l5 5" /></symbol>
+        <symbol id="meter" viewBox="0 0 24 24">
+          <path d="M4 19a10 10 0 1 1 16 0ZM12 5v2M5.5 8.5l1.4 1.4M18.5 8.5 13 14" />
+          <circle cx="12" cy="15" r="1.6" />
+        </symbol>
+        <symbol id="refresh" viewBox="0 0 24 24">
+          <path d="M21 9a9.4 9.4 0 0 0-16-3L3 9m0-6v6h6M3 15a9.4 9.4 0 0 0 16 3l2-3m0 6v-6h-6" />
+        </symbol>
+        <symbol id="shield" viewBox="0 0 24 24">
+          <path d="M12 2c-3 2-5.5 3-9 3.5V11c0 5.5 4 9.3 9 11 5-1.7 9-5.5 9-11V5.5C17.5 5 15 4 12 2Z" />
+          <path d="m8.2 11.7 2.6 2.6 5.1-5.1" />
+        </symbol>
+        <symbol id="info" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.4" />
+          <path d="M12 11v5m0-9v.5" />
+        </symbol>
+        <symbol id="temp" viewBox="0 0 24 24">
+          <path d="M9 13V5a3 3 0 1 1 6 0v8a5 5 0 1 1-6 0Zm3 4V9m6-4h2m-2 4h1" />
+          <circle cx="12" cy="17" r="1.2" />
+        </symbol>
+        <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+        <symbol id="clock" viewBox="0 0 24 24">
+          <circle cx="12" cy="12" r="9.4" />
+          <path d="M12 6.5V12l3.8 2.4" />
+        </symbol>
+        <symbol id="write" viewBox="0 0 24 24">
+          <path d="M5 13 3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3l-2-3M3 16h18M12 2v10m-4-4 4 4 4-4" />
+        </symbol>
+        <symbol id="terminal" viewBox="0 0 24 24">
+          <rect x="2" y="4" width="20" height="16" rx="4" />
+          <path d="m6 9 3 3-3 3m6 0h5" />
+        </symbol>
+        <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7" /></symbol>
+        <symbol id="warning" viewBox="0 0 24 24"><path d="M12 5v9m0 4v.25" /></symbol>
+        <symbol id="close" viewBox="0 0 24 24"><path d="m6 6 12 12m0-12L6 18" /></symbol>
+        <linearGradient id="blue" x2=".65" y2="1">
+          <stop stop-color="#63caff" />
+          <stop offset=".5" stop-color="#2184ff" />
+          <stop offset="1" stop-color="#1556df" />
+        </linearGradient>
+        <linearGradient id="alloy" x2=".9" y2=".4">
+          <stop stop-color="#94aace" />
+          <stop offset=".26" stop-color="#f6fcff" />
+          <stop offset=".54" stop-color="#adbed6" />
+          <stop offset=".8" stop-color="#ecf4ff" />
+          <stop offset="1" stop-color="#839bbd" />
+        </linearGradient>
+        <linearGradient id="graphite" x2=".45" y2="1">
+          <stop stop-color="#53678a" />
+          <stop offset=".52" stop-color="#273958" />
+          <stop offset="1" stop-color="#0e1b32" />
+        </linearGradient>
+        <linearGradient id="black" x2="1" y2=".25">
+          <stop stop-color="#0d1322" />
+          <stop offset=".4" stop-color="#4c5b6f" />
+          <stop offset=".56" stop-color="#10192a" />
+          <stop offset="1" stop-color="#071025" />
+        </linearGradient>
+        <linearGradient id="platter" x2=".75" y2="1">
+          <stop stop-color="#39507a" />
+          <stop offset=".29" stop-color="#bcdfff" />
+          <stop offset=".54" stop-color="#effcff" />
+          <stop offset=".76" stop-color="#7896bd" />
+          <stop offset="1" stop-color="#243855" />
+        </linearGradient>
+        <pattern id="pins" patternUnits="userSpaceOnUse" width="4" height="3">
+          <rect width="4" height="2.5" fill="#ffc252" />
+        </pattern>
+        <pattern id="ribs" patternUnits="userSpaceOnUse" width="3.5" height="10">
+          <rect width="1.4" height="10" fill="#91a8c8" opacity=".62" />
+        </pattern>
+        <g id="bolt">
+          <circle r="2.6" fill="#1d2b42" />
+          <circle r="1.9" fill="url(#alloy)" />
+          <path d="m-1 0h2M0-1v2" stroke="#455973" stroke-width=".7" />
+        </g>
+        <symbol id="nvme" viewBox="0 0 114 90">
+          <g transform="matrix(.86 -.38 .62 .65 1 50)">
+            <rect x="1" y="4" width="97" height="40" rx="3" fill="#061528" />
+            <path d="M2 0h96v15q-9 5 0 10v15H2z" fill="#17375b" stroke="#557e91" stroke-width="1.4" />
+            <path d="M1 3h8v24H1zM1 30h8v7H1z" fill="url(#pins)" />
+            <path d="M97 15a5 5 0 0 0 0 10" stroke="#fbd17a" stroke-width="3" fill="none" />
+            <path d="M12 5h72m-68 29h71" stroke="#d9ad55" stroke-width="3" stroke-dasharray="2 3 1 4" />
+            <path d="M14 5h72v31H14z" fill="#030c17" />
+            <rect
+              x="14"
+              y="-1"
+              width="72"
+              height="32"
+              rx="2.5"
+              fill="url(#graphite)"
+              stroke="#829aba"
+              stroke-width=".8"
+            />
+            <rect x="16" width="68" height="29" rx="2" fill="url(#ribs)" />
+            <path d="M17 6h66v17H17z" fill="url(#graphite)" />
+            <path d="M22 9h7l-3 11h-7zm9 0h3l-3 11h-3z" fill="#1f97ff" />
+            <text
+              x="37"
+              y="18.5"
+              fill="#fff"
+              font-family="Segoe UI, sans-serif"
+              font-size="11"
+              font-weight="800"
+              letter-spacing=".4"
+            >
+              NVMe
+            </text>
+            <path d="M73 10h6m-6 3h6m-6 3h6m-6 3h6" stroke="#adc9ea" />
+          </g>
+        </symbol>
+        <symbol id="hdd" viewBox="0 0 114 90">
+          <g transform="matrix(.82 -.405 .61 .615 0 41)">
+            <rect y="10" width="91" height="60" rx="6" fill="url(#black)" />
+            <path d="M0 4v11l6 5V5m85 0v11l-7 1V3" fill="#152039" />
+            <rect y="4" width="91" height="62" rx="5" fill="url(#graphite)" stroke="#192a40" />
+            <rect width="91" height="62" rx="6" fill="url(#alloy)" stroke="#91a3ba" />
+            <rect x="4" y="4" width="83" height="54" rx="5" fill="url(#graphite)" />
+            <circle cx="34" cy="31" r="26.5" fill="url(#platter)" stroke="#c7d9f4" />
+            <path
+              d="M34 31 23 7a27 27 0 0 0-13 14zm0 0 13 23a26 26 0 0 0 12-15z"
+              fill="#254578"
+              opacity=".45"
+            />
+            <path d="M34 31 45 7l7 5zm0 0-8 25-8-4z" fill="white" opacity=".7" />
+            <circle cx="34" cy="31" r="24" fill="none" stroke="#fff" opacity=".6" />
+            <circle cx="34" cy="31" r="9" fill="url(#alloy)" stroke="#5a708a" stroke-width="2" />
+            <circle cx="34" cy="31" r="4" fill="#223657" />
+            <use href="#bolt" x="34" y="31" />
+            <path d="M61 8h18v22l-9-1-8-9z" fill="#778aaa" />
+            <path d="M63 10h13v16h-5l-6-7z" fill="#1a2c42" />
+            <path d="m46 24 30 8 3 12-8 4z" fill="url(#alloy)" stroke="#354c62" />
+            <circle cx="74" cy="40" r="7" fill="#152236" stroke="#e3f4ff" stroke-width="2" />
+            <use href="#bolt" x="74" y="40" />
+            <use href="#bolt" x="5" y="5" />
+            <use href="#bolt" x="86" y="5" />
+            <use href="#bolt" x="5" y="56" />
+            <use href="#bolt" x="86" y="56" />
+          </g>
+        </symbol>
+        <symbol id="sata" viewBox="0 0 114 90">
+          <g transform="matrix(.81 -.4 .61 .62 0 43)">
+            <rect y="6" width="93" height="60" rx="6" fill="url(#black)" />
+            <rect y="3" width="93" height="60" rx="6" fill="url(#graphite)" />
+            <rect width="93" height="60" rx="6" fill="url(#alloy)" stroke="#8fa6c8" />
+            <rect x="8" y="8" width="77" height="44" rx="4" fill="url(#graphite)" />
+            <path d="M16 10h8l-8 40h-6zm11 0h3l-8 40h-3z" fill="#3aa8ff" />
+            <text x="33" y="35" fill="white" font-size="20" font-weight="700" letter-spacing="1">SSD</text>
+            <path d="M38 41h35" stroke="#a1b4cf" stroke-width="2" stroke-dasharray="22 3 3 2" />
+            <use href="#bolt" x="5" y="5" />
+            <use href="#bolt" x="88" y="5" />
+            <use href="#bolt" x="5" y="55" />
+            <use href="#bolt" x="88" y="55" />
+          </g>
+        </symbol>
+      </defs>
+    </svg>
+    <div class="wall" aria-hidden="true">
+      <svg viewBox="0 0 1600 1000" preserveAspectRatio="none">
+        <defs>
+          <linearGradient id="ice" x1=".14" y1=".1" x2=".75" y2=".84">
+            <stop stop-color="#eaffff" stop-opacity=".1" />
+            <stop offset=".42" stop-color="#92dcff" />
+            <stop offset=".72" stop-color="#498afd" />
+            <stop offset="1" stop-color="#c3ebff" />
+          </linearGradient>
+          <linearGradient id="wave" x1=".45" y1=".27" x2=".65" y2=".9">
+            <stop stop-color="#d2faff" stop-opacity=".3" />
+            <stop offset=".33" stop-color="#96eeff" />
+            <stop offset=".57" stop-color="#77c8ff" />
+            <stop offset=".78" stop-color="#4c90ff" />
+            <stop offset="1" stop-color="#89c6ff" />
+          </linearGradient>
+          <linearGradient id="silk" x1=".45" y1=".44" x2=".82" y2=".86">
+            <stop stop-color="#e9ffff" stop-opacity=".9" />
+            <stop offset=".46" stop-color="#7accff" />
+            <stop offset=".72" stop-color="#3f88ff" />
+            <stop offset="1" stop-color="#bbf4ff" />
+          </linearGradient>
+          <linearGradient id="mist" x1=".6" y1="0" x2=".45" y2="1">
+            <stop stop-color="#ecffff" stop-opacity=".75" />
+            <stop offset="1" stop-color="#aedefb" stop-opacity="0" />
+          </linearGradient>
+        </defs>
+        <path
+          fill="url(#ice)"
+          d="M530 0C1120 420 1090 20 1540-50H1650V940C1100 170 300 680-50 160V0Z"
+          opacity=".54"
+        />
+        <path fill="url(#mist)" d="M-50 390C290 500 240 190 862 248S1378 4 1650 35V0H-50Z" />
+        <path fill="url(#wave)" d="M-40 490C320 1040 717 620 1012 533S1460 560 1670 50V1100H-40Z" />
+        <path
+          fill="url(#silk)"
+          stroke="#f4ffff64"
+          stroke-width="2"
+          d="M-20 406C330 1070 940 894 1238 517S1495 123 1670 145V1100H-20Z"
+        />
+        <g id="threads" fill="none" stroke="#eaffff" opacity=".37"></g>
+        <path fill="url(#mist)" d="M-20 613C319 1042 968 1047 1308 692S1561 323 1660 330V1100H-20Z" />
+        <path fill="url(#mist)" d="M-50 785C131 814 321 1044 604 1050H-50Z" />
+      </svg>
+    </div>
+    <main>
+      <header>
+        <div class="brand">
+          <svg class="logo" viewBox="0 0 44 44" aria-hidden="true">
+            <rect width="44" height="44" rx="13" fill="url(#blue)" />
+            <rect x="1" y="1" width="42" height="42" rx="12" fill="none" stroke="#ffffff5e" />
+            <g fill="none" stroke="white" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M9 19a13.4 13.4 0 0 1 26-1M10 27a13.2 13.2 0 0 0 25-1" />
+              <path d="M6 23h9l4-7.5 5.5 13 3.5-7H38" />
+            </g></svg
+          >DiskLens<span class="tag">模拟数据</span>
+        </div>
+        <div class="action">
+          <div class="themes" role="group" aria-label="外观">
+            <button title="浅色模式" aria-label="浅色模式" aria-pressed="true" data-mode="light">
+              <svg class="i"><use href="#sun" /></svg>
+            </button>
+            <button title="深色模式" aria-label="深色模式" aria-pressed="false" data-mode="dark">
+              <svg class="i"><use href="#moon" /></svg>
+            </button>
+          </div>
+          <button id="settings-launch" class="icon-btn glass" title="AI 设置" aria-label="AI 设置">
+            <svg class="i"><use href="#config" /></svg>
+          </button>
+          <button id="copy-health" class="icon-btn glass" title="复制健康信息" aria-label="复制健康信息">
+            <svg class="i"><use href="#copy" /></svg>
+          </button>
+          <button
+            id="compare-launch"
+            class="speed-launch glass"
+            title="双盘对比"
+            aria-label="双盘对比"
+            aria-haspopup="dialog"
+            aria-controls="compare"
+          >
+            <svg class="i"><use href="#pair-icon" /></svg><span>双盘对比</span>
+          </button>
+          <button id="ai-launch" class="speed-launch glass" title="AI 分析" aria-label="AI 分析">
+            <svg class="i"><use href="#spark" /></svg><span>AI 分析</span>
+          </button>
+          <button
+            class="speed-launch glass"
+            title="硬盘测速"
+            aria-label="硬盘测速"
+            aria-haspopup="dialog"
+            aria-controls="speed"
+          >
+            <svg class="i" aria-hidden="true"><use href="#meter" /></svg><span>硬盘测速</span>
+          </button>
+          <button class="scan" title="模拟重新检测当前硬盘" aria-label="重新检测">
+            <svg class="i"><use href="#refresh" /></svg><span>重新检测</span>
+          </button>
+        </div>
+      </header>
+      <nav class="devices" aria-label="选择硬盘"></nav>
+      <div class="board">
+        <section class="score glass">
+          <div class="row">
+            <h2 class="icon-title">
+              <svg class="i"><use href="#shield" /></svg>健康评分
+            </h2>
+            <button class="help" aria-label="评分依据" title="评分依据">
+              <svg class="i"><use href="#info" /></svg>
+            </button>
+          </div>
+          <div class="gauge">
+            <svg class="dial" viewBox="0 0 300 300" aria-hidden="true">
+              <defs>
+                <linearGradient id="rim" x1=".05" y1=".95" x2=".98" y2=".2">
+                  <stop stop-color="var(--a)" />
+                  <stop offset=".49" stop-color="var(--b)" />
+                  <stop offset="1" stop-color="var(--c)" />
+                </linearGradient>
+                <radialGradient id="polish">
+                  <stop offset=".825" stop-color="#002448" stop-opacity=".16" />
+                  <stop offset=".86" stop-color="#fff" stop-opacity=".03" />
+                  <stop offset=".92" stop-color="#fff" stop-opacity=".09" />
+                  <stop offset=".965" stop-color="#fff" stop-opacity=".4" />
+                  <stop offset=".98" stop-color="#fff" stop-opacity=".07" />
+                  <stop offset="1" stop-color="#053140" stop-opacity=".09" />
+                </radialGradient>
+                <mask id="shine">
+                  <circle
+                    class="arc"
+                    cx="150"
+                    cy="150"
+                    r="118"
+                    fill="none"
+                    stroke="white"
+                    stroke-width="21"
+                    pathLength="100"
+                    stroke-linecap="round"
+                    transform="rotate(-90 150 150)"
+                  />
+                </mask>
+              </defs>
+              <g id="ticks"></g>
+              <circle cx="150" cy="150" r="118" stroke="var(--track)" stroke-width="20" fill="none" />
+              <g class="ring">
+                <circle
+                  class="arc"
+                  cx="150"
+                  cy="150"
+                  r="118"
+                  fill="none"
+                  stroke="url(#rim)"
+                  stroke-width="20"
+                  stroke-linecap="round"
+                  pathLength="100"
+                  transform="rotate(-90 150 150)"
+                />
+                <circle cx="150" cy="150" r="128" fill="url(#polish)" mask="url(#shine)" />
+              </g>
+            </svg>
+            <div class="reading">
+              <div class="value"><span id="points"></span><small>分</small></div>
+              <div class="state"></div>
+            </div>
+          </div>
+          <div class="model">
+            <strong id="model"></strong>
+            <div id="time" role="status"></div>
+          </div>
+        </section>
+        <div class="stats">
+          <section class="temperature glass">
+            <div class="row">
+              <h2 class="icon-title">
+                <svg class="i"><use href="#temp" /></svg>硬盘温度
+              </h2>
+              <div class="period">
+                <select aria-label="温度趋势时段">
+                  <option value="24">近 24 小时</option>
+                  <option value="7">近 7 天</option></select
+                ><svg class="i"><use href="#down" /></svg>
+              </div>
+            </div>
+            <div class="temp-val"><b></b><span class="normal">正常</span></div>
+            <div class="chart">
+              <div class="axis"><span>50°C</span><span>40°C</span><span>30°C</span><span>20°C</span></div>
+              <div class="plot" role="img" aria-label="温度趋势">
+                <svg viewBox="0 0 600 150" preserveAspectRatio="none">
+                  <defs>
+                    <linearGradient id="fade" x2="0" y2="1">
+                      <stop stop-color="#308aff" stop-opacity=".36" />
+                      <stop offset="1" stop-color="#4eaaff" stop-opacity=".015" />
+                    </linearGradient>
+                  </defs>
+                  <path id="fill" fill="url(#fade)" />
+                  <path id="curve" pathLength="1" stroke-dasharray="1" /></svg
+                ><span class="point"></span><span id="tooltip" hidden></span>
+              </div>
+            </div>
+            <div class="chart-caption"></div>
+          </section>
+          <section class="fact glass">
+            <h2 class="metric-label">
+              <svg class="i"><use href="#clock" /></svg>通电时间
+            </h2>
+            <div class="fact-val" id="hours"></div>
+          </section>
+          <section class="fact glass">
+            <h2 class="metric-label">
+              <svg class="i"><use href="#write" /></svg><span id="metric"></span>
+            </h2>
+            <div class="fact-val" id="total"></div>
+          </section>
+        </div>
+      </div>
+      <section class="detail glass">
+        <button class="detail-button" aria-expanded="false" aria-controls="params">
+          <span class="icon-title"
+            ><svg class="i"><use href="#terminal" /></svg>专业参数<small>S.M.A.R.T.</small></span
+          >
+          <svg class="i"><use href="#down" /></svg>
+        </button>
+        <div id="params" class="expand" inert>
+          <div class="table-wrap">
+            <table aria-label="硬盘专业参数">
+              <thead>
+                <tr>
+                  <th>检测项</th>
+                  <th>字段</th>
+                  <th>读数</th>
+                  <th>状态</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+    </main>
+    <dialog class="glass" aria-labelledby="about">
+      <div class="row">
+        <h2 class="icon-title" id="about">
+          <svg class="i"><use href="#shield" /></svg>评分依据
+        </h2>
+        <button class="close" aria-label="关闭">
+          <svg class="i"><use href="#close" /></svg>
+        </button>
+      </div>
+      <p id="reason"></p>
+      <p>评分反映当前可读指标，不能预测硬盘还能用多久。原型中的分数和读数均为示例。</p>
+    </dialog>
+    <div id="hint" role="tooltip" hidden>
+      <strong></strong>
+      <div></div>
+    </div>
+    <dialog id="speed" class="glass" aria-labelledby="speed-title">
+      <div class="row">
+        <h2 class="icon-title" id="speed-title">
+          <svg class="i"><use href="#meter" /></svg>硬盘测速<span class="tag">模拟数据</span>
+        </h2>
+        <button class="close" aria-label="关闭测速">
+          <svg class="i"><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="speed-drive">
+        <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use /></svg>
+        <div>
+          <strong></strong>
+          <div id="speed-model"></div>
+        </div>
+        <button id="lookup" title="离线模拟 AI 查询厂商规格">
+          <svg class="i"><use href="#spark" /></svg><span>AI 查官方参数</span>
+        </button>
+      </div>
+      <div class="meters">
+        <div class="meter" id="read"><div class="metric-label">顺序读取</div></div>
+        <div class="meter" id="write-speed"><div class="metric-label">顺序写入</div></div>
+      </div>
+      <div id="spec-info" hidden>
+        <div class="row">
+          <a id="spec-link" target="_blank" rel="noopener noreferrer"></a>
+          <span id="spec-time"></span>
+          <button id="clear-spec" class="delete" title="清除本盘的官方参数" aria-label="清除本盘的官方参数">
+            <svg class="i"><use href="#trash" /></svg>
+          </button>
+        </div>
+        <div id="spec-note"></div>
+      </div>
+      <div class="row speed-info"><span id="speed-state" role="status"></span><span id="percent"></span></div>
+      <div class="progress" role="progressbar" aria-label="测速进度" aria-valuemin="0" aria-valuemax="100">
+        <div></div>
+      </div>
+      <div class="row speed-footer">
+        <span id="speed-note"></span><button id="run-test" autofocus>开始测速</button>
+      </div>
+      <details id="speed-log" class="log">
+        <summary>测速记录 <span></span></summary>
+        <div></div>
+      </details>
+    </dialog>
+    <dialog id="compare" class="glass panel" aria-labelledby="compare-title">
+      <div class="row">
+        <h2 class="icon-title" id="compare-title">
+          <svg class="i"><use href="#pair-icon" /></svg>双盘对比<span class="tag">模拟数据</span>
+        </h2>
+        <button class="close" aria-label="关闭对比">
+          <svg class="i"><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="pair-head">
+        <div class="pair-choice">
+          <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use /></svg>
+          <div>
+            <div class="pick">
+              <select aria-label="左侧硬盘"></select
+              ><svg class="i"><use href="#down" /></svg>
+            </div>
+            <div class="sub"></div>
+          </div>
+        </div>
+        <button id="swap" aria-label="交换左右硬盘" title="交换左右硬盘">
+          <svg class="i"><use href="#swap-icon" /></svg>
+        </button>
+        <div class="pair-choice">
+          <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use /></svg>
+          <div>
+            <div class="pick">
+              <select aria-label="右侧硬盘"></select
+              ><svg class="i"><use href="#down" /></svg>
+            </div>
+            <div class="sub"></div>
+          </div>
+        </div>
+      </div>
+      <div id="comparison" aria-live="polite"></div>
+      <div class="pair-line pair-actions">
+        <button aria-haspopup="dialog"></button><span>最近测速</span><button aria-haspopup="dialog"></button>
+      </div>
+    </dialog>
+    <div id="toast" role="status" hidden></div>
+    <dialog id="ai" class="glass panel" aria-labelledby="ai-title">
+      <div class="row">
+        <h2 id="ai-title" class="icon-title">
+          <svg class="i"><use href="#spark" /></svg>AI 分析<span class="tag">离线模拟</span>
+        </h2>
+        <button class="close" aria-label="关闭分析">
+          <svg class="i"><use href="#close" /></svg>
+        </button>
+      </div>
+      <div class="speed-drive">
+        <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use /></svg>
+        <div>
+          <strong></strong>
+          <div class="sub"></div>
+        </div>
+      </div>
+      <div class="row ai-toolbar">
+        <button id="choose-model" title="AI 设置"></button
+        ><button id="analyze" class="primary">开始分析</button>
+      </div>
+      <div id="report" aria-live="polite"></div>
+      <details id="ai-log" class="log">
+        <summary>分析记录 <span></span></summary>
+        <div></div>
+      </details>
+    </dialog>
+    <dialog id="settings" class="glass panel" aria-labelledby="config-title">
+      <div class="row">
+        <h2 class="icon-title" id="config-title">
+          <svg class="i"><use href="#config" /></svg>AI 设置<span class="tag">离线模拟</span>
+        </h2>
+        <button class="close" aria-label="关闭设置">
+          <svg class="i"><use href="#close" /></svg>
+        </button>
+      </div>
+      <form id="ai-form" autocomplete="off">
+        <label>服务商<select id="provider"></select></label>
+        <label id="secret-field"
+          >API Key<input
+            type="password"
+            id="secret"
+            autocomplete="new-password"
+            placeholder="仅演示，请勿输入真实密钥"
+        /></label>
+        <div class="model-picker">
+          <label>模型<select id="model-select"></select></label
+          ><button id="discover" type="button">检测模型</button>
+        </div>
+        <input aria-label="自定义模型 ID" id="model-id" placeholder="填写模型 ID" hidden />
+        <details id="advanced">
+          <summary>高级设置</summary>
+          <label>接口协议<select id="protocol"></select></label>
+          <label>接口地址<input id="endpoint" type="url" required /></label>
+          <label class="option"
+            ><input type="checkbox" id="attach-speed" checked />附带最近一次测速结果</label
+          >
+        </details>
+        <div role="status" id="config-status" class="sub"></div>
+        <div class="row">
+          <span class="sub">仅保存偏好，不保存密钥</span
+          ><button class="primary" type="submit" id="save-settings">保存设置</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="remove" class="glass panel" aria-labelledby="remove-title">
+      <h2 id="remove-title" class="icon-title">删除这条记录？</h2>
+      <p id="remove-text"></p>
+      <div class="row">
+        <button class="close">取消</button><button id="confirm-remove" class="primary">确认删除</button>
+      </div>
+    </dialog>
+    <dialog id="manual" class="glass panel">
+      <div class="row">
+        <h2 class="icon-title">请手动复制健康信息</h2>
+        <button class="close" aria-label="关闭复制">
+          <svg class="i"><use href="#close" /></svg>
+        </button>
+      </div>
+      <textarea readonly rows="12"></textarea>
+    </dialog>
+    <script>
+      const $ = (selector) => document.querySelector(selector);
+      const all = (selector) => [...document.querySelectorAll(selector)];
+      const icons = (id) => '<svg class="i" aria-hidden="true"><use href="#' + id + '"/></svg>';
+      const motion = matchMedia('(prefers-reduced-motion: reduce)');
+      document.addEventListener('pointermove', (e) => {
+        if (motion.matches || e.pointerType === 'touch') return;
+        const card = e.target.closest('.glass');
+        if (!card) return;
+        const r = card.getBoundingClientRect();
+        card.style.setProperty('--x', e.clientX - r.left + 'px');
+        card.style.setProperty('--y', e.clientY - r.top + 'px');
+      });
+      const drives = [
+        {
+          id: 'nvme',
+          name: '系统盘 (C:)',
+          type: 'NVMe SSD',
+          size: '2 TB',
+          model: 'Samsung 990 PRO',
+          score: 98,
+          state: '非常健康',
+          temp: 36,
+          hours: 1286,
+          total: '12.8',
+          reason: '未触发严重警告，介质错误为 0。厂商估算已用耐久度为 2%。',
+          rows: [
+            ['严重警告', 'Critical Warning', '0x00'],
+            ['可用备用空间', 'Available Spare', '100%'],
+            ['备用空间阈值', 'Available Spare Threshold', '10%', '—'],
+            ['已用耐久度', 'Percentage Used', '2%'],
+            ['介质与数据完整性错误', 'Media and Data Integrity Errors', '0'],
+            ['主机写入量', 'Data Units Written', '25,000,000', '—'],
+            ['通电次数', 'Power Cycles', '237', '—'],
+          ],
+          day: [
+            30, 32, 31, 34, 33, 36, 35, 34, 32, 33, 32, 36, 38, 37, 42, 39, 38, 35, 36, 34, 35, 39, 37, 38,
+            36,
+          ],
+          week: [34, 36, 33, 38, 35, 32, 36],
+        },
+        {
+          id: 'hdd',
+          name: '资料盘 (D:)',
+          type: 'HDD',
+          size: '4 TB',
+          model: 'WD Blue WD40EZAX',
+          score: 68,
+          state: '需要关注',
+          temp: 33,
+          hours: 16429,
+          total: '4',
+          reason: '检测到 4 个待处理扇区，另有 2 个已重映射扇区。建议先备份重要文件，再复查异常是否增加。',
+          rows: [
+            ['待处理扇区', 'C5 · Current Pending Sector', '4', '需关注'],
+            ['已重映射扇区', '05 · Reallocated Sector Count', '2', '需关注'],
+            ['离线无法校正扇区', 'C6 · Offline Uncorrectable', '0'],
+            ['接口校验错误', 'C7 · UDMA CRC Error Count', '0'],
+            ['通电次数', '0C · Power Cycle Count', '1,039', '—'],
+          ],
+          day: [
+            29, 27, 27, 26, 28, 27, 27, 29, 28, 30, 31, 32, 30, 29, 32, 34, 33, 32, 30, 32, 31, 33, 35, 34,
+            33,
+          ],
+          week: [30, 29, 33, 32, 31, 34, 33],
+        },
+        {
+          id: 'sata',
+          name: '游戏盘 (E:)',
+          type: 'SATA SSD',
+          size: '1 TB',
+          model: 'Samsung 870 EVO',
+          score: 93,
+          state: '健康',
+          temp: 39,
+          hours: 3920,
+          total: '38.6',
+          reason: '未发现新增坏块或无法校正的错误。设备报告的磨损均衡归一化值为 93。',
+          rows: [
+            ['磨损均衡计数', 'B1 · Wear Leveling Count', '93（归一化）'],
+            ['已重映射扇区', '05 · Reallocated Sector Count', '0'],
+            ['预留块使用量', 'B3 · Used Reserved Block Count', '0'],
+            ['无法校正的错误', 'BB · Uncorrectable Error Count', '0'],
+            ['接口校验错误', 'C7 · CRC Error Count', '0'],
+            ['通电次数', '0C · Power Cycle Count', '682', '—'],
+          ],
+          day: [
+            32, 31, 34, 33, 35, 38, 36, 39, 40, 37, 39, 38, 42, 43, 40, 37, 36, 34, 37, 41, 45, 42, 38, 37,
+            39,
+          ],
+          week: [38, 35, 41, 39, 42, 37, 39],
+        },
+      ];
+      let current = 0,
+        scanTimer,
+        progressFrame,
+        readings,
+        labels;
+      const clockTime = () => new Date().toLocaleTimeString('zh-CN', { hour12: false });
+      $('.devices').innerHTML = drives
+        .map((d, i) => {
+          d.checked = clockTime();
+          return (
+            '<button class="device glass" aria-pressed="' +
+            (i === 0) +
+            '">' +
+            '<svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use href="#' +
+            d.id +
+            '"/></svg>' +
+            '<span><strong>' +
+            d.name +
+            '</strong><small>' +
+            d.type +
+            '  ·  ' +
+            d.size +
+            '</small></span>' +
+            '<span class="status ' +
+            (d.id === 'hdd' ? 'warn' : '') +
+            '" aria-label="' +
+            d.state +
+            '" title="' +
+            d.state +
+            '">' +
+            icons(d.id === 'hdd' ? 'warning' : 'check') +
+            '</span></button>'
+          );
+        })
+        .join('');
+      $('#ticks').innerHTML = Array.from(
+        { length: 100 },
+        (_, i) =>
+          '<path d="M150 3v' +
+          (i % 5 === 0 ? 10 : 5) +
+          '" stroke-width="' +
+          (i % 5 === 0 ? 1.65 : 1) +
+          '" transform="rotate(' +
+          i * 3.6 +
+          ' 150 150)"/>',
+      ).join('');
+      $('#threads').innerHTML = Array.from({ length: 38 }, (_, i) => {
+        const s = i / 37;
+        return (
+          '<path stroke-width="' +
+          (0.35 + s * 0.7) +
+          '" d="M-20 ' +
+          (411 + s * 240) +
+          ' C330 ' +
+          (1070 + s * 35) +
+          ' 940 ' +
+          (894 + s * 72) +
+          ' ' +
+          (1238 + 120 * s) +
+          ' ' +
+          (517 + 210 * s) +
+          ' S' +
+          (1495 + 70 * s) +
+          ' ' +
+          (123 + 260 * s) +
+          ' 1670 ' +
+          (145 + 210 * s) +
+          '"/>'
+        );
+      }).join('');
+      function animateScore(target) {
+        cancelAnimationFrame(progressFrame);
+        const start = performance.now(),
+          arcs = all('.arc');
+        function draw(now) {
+          const t = motion.matches ? 1 : Math.min(1, Math.max(0, now - start) / 1050);
+          const score = target * (1 - (1 - t) ** 3.6);
+          for (const arc of arcs) arc.setAttribute('stroke-dasharray', Math.max(0, score - 2.65) + ' 100');
+          $('#points').textContent = Math.round(score);
+          if (t < 1) progressFrame = requestAnimationFrame(draw);
+        }
+        draw(start);
+      }
+      function animateIn(el, delay = 0) {
+        if (!motion.matches)
+          el.animate(
+            [
+              { opacity: 0.15, transform: 'translateY(6px)' },
+              { opacity: 1, transform: 'none' },
+            ],
+            { duration: 410, delay, fill: 'backwards', easing: 'ease-out' },
+          );
+      }
+      function hoverAt(i, show) {
+        const fraction = i / (readings.length - 1),
+          height = (50 - readings[i]) / 30;
+        $('.point').style.cssText = 'left:' + fraction * 100 + '%;top:' + height * 100 + '%';
+        const tip = $('#tooltip');
+        tip.hidden = !show;
+        if (show) {
+          tip.textContent = labels[i] + '　' + readings[i] + '°C';
+          tip.style.cssText =
+            'left:clamp(48px,' +
+            fraction * 100 +
+            '%,100% - 48px);top:' +
+            height * 100 +
+            '%;bottom:auto;transform:translate(-50%,-140%)';
+        }
+      }
+      function drawChart() {
+        const d = drives[current],
+          week = $('select').value === '7';
+        readings = week ? d.week : d.day;
+        const date = new Date();
+        labels = readings.map((_, i) => {
+          const diff = readings.length - i - 1;
+          if (!diff) return '现在';
+          const moment = new Date(date - diff * (week ? 24 : 1) * 3600000);
+          return week
+            ? moment.getMonth() + 1 + '/' + moment.getDate()
+            : moment.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
+        });
+        $('.chart-caption').innerHTML = labels
+          .filter((_, i) => i % (week ? 1 : 6) === 0)
+          .map((l) => '<span>' + l + '</span>')
+          .join('');
+        const step = 600 / (readings.length - 1);
+        const heights = readings.map((v) => (50 - v) * 5);
+        let path = 'M0 ' + heights[0];
+        for (let i = 1; i < heights.length; i++) {
+          const x = i * step;
+          path +=
+            ' C' +
+            (x - step * 0.57) +
+            ' ' +
+            heights[i - 1] +
+            ' ' +
+            (x - step * 0.43) +
+            ' ' +
+            heights[i] +
+            ' ' +
+            x +
+            ' ' +
+            heights[i];
+        }
+        $('#curve').setAttribute('d', path);
+        $('#fill').setAttribute('d', path + ' L600 150H0Z');
+        $('.plot').setAttribute(
+          'aria-label',
+          (week ? '近七天' : '近24小时') +
+            '温度范围 ' +
+            Math.min(...readings) +
+            ' 至 ' +
+            Math.max(...readings) +
+            ' 摄氏度',
+        );
+        if (!motion.matches) {
+          $('#curve').animate([{ strokeDashoffset: 1 }, { strokeDashoffset: 0 }], {
+            duration: 850,
+            easing: 'ease-out',
+          });
+          $('#fill').animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 500,
+            delay: 300,
+            fill: 'backwards',
+          });
+          $('.point').animate([{ opacity: 0 }, { opacity: 1 }], {
+            duration: 250,
+            delay: 650,
+            fill: 'backwards',
+          });
+        }
+        hoverAt(readings.length - 1, false);
+      }
+      $('.chart').onpointermove = (e) => {
+        const box = $('.plot').getBoundingClientRect();
+        hoverAt(
+          Math.round(Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * (readings.length - 1)),
+          true,
+        );
+      };
+      $('.chart').onpointerleave = () => hoverAt(readings.length - 1, false);
+      $('select').onchange = drawChart;
+      function setScan(busy) {
+        $('[aria-controls="speed"]').disabled = busy;
+        $('#compare-launch').disabled = busy || drives.length < 2;
+        document.body.classList.toggle('busy', busy);
+        $('.scan').disabled = busy;
+        $('.scan span').textContent = busy ? '检测中' : '重新检测';
+        $('.scan').setAttribute('aria-label', $('.scan span').textContent);
+        $('.score').setAttribute('aria-busy', busy);
+      }
+      function render() {
+        hideHint();
+        const d = drives[current],
+          warn = d.id === 'hdd';
+        all('.device').forEach((btn, i) => btn.setAttribute('aria-pressed', i === current));
+        $('.score').classList.toggle('caution', warn);
+        $('.state').innerHTML = icons(warn ? 'info' : 'shield') + d.state;
+        $('#model').textContent = d.model;
+        $('#time').textContent = warn ? '发现异常扇区，建议先备份' : '上次检测　' + d.checked;
+        $('#reason').textContent = d.reason;
+        $('.temp-val b').innerHTML = d.temp + '<span>°C</span>';
+        $('#hours').innerHTML = d.hours.toLocaleString('en-US') + '<small>小时</small>';
+        $('#metric').previousElementSibling.firstElementChild.setAttribute('href', warn ? '#info' : '#write');
+        $('#metric').textContent = warn ? '待处理扇区' : '累计写入';
+        $('#total').innerHTML = d.total + '<small>' + (warn ? '个' : 'TB') + '</small>';
+        $('#total').classList.toggle('warn-text', warn);
+        $('tbody').innerHTML = [
+          ...d.rows,
+          [
+            '通电时间',
+            d.id === 'nvme' ? 'Power On Hours' : '09 · Power-On Hours',
+            d.hours.toLocaleString('en-US') + ' h',
+            '—',
+          ],
+          ['当前温度', d.id === 'nvme' ? 'Composite Temperature' : 'C2 · Temperature', d.temp + ' °C'],
+        ]
+          .map(
+            ([name, key, value, flag]) =>
+              '<tr class="' +
+              (flag === '需关注' ? 'attention' : '') +
+              '"><td>' +
+              name +
+              '<button type="button" class="question" aria-label="解释' +
+              name +
+              '" aria-expanded="false" aria-controls="hint"></button></td><td>' +
+              key +
+              '</td><td>' +
+              value +
+              '</td><td class="' +
+              (flag === '—' ? 'muted' : '') +
+              '">' +
+              (flag || '正常') +
+              '</td></tr>',
+          )
+          .join('');
+        animateScore(d.score);
+        drawChart();
+        all('.state,.model,.fact-val,.temp-val,tbody').forEach((el, i) => animateIn(el, i * 30));
+      }
+      all('.device').forEach(
+        (b, i) =>
+          (b.onclick = () => {
+            if (current === i) return;
+            clearTimeout(scanTimer);
+            setScan(false);
+            current = i;
+            render();
+          }),
+      );
+      $('.scan').onclick = () => {
+        setScan(true);
+        $('#time').textContent = '正在读取健康参数…';
+        scanTimer = setTimeout(() => {
+          drives[current].checked = clockTime();
+          setScan(false);
+          render();
+        }, 1400);
+      };
+      $('.detail-button').onclick = () => {
+        hideHint();
+        const open = $('#params').classList.toggle('open');
+        $('.detail-button').setAttribute('aria-expanded', open);
+        $('#params').inert = !open;
+        if (open)
+          setTimeout(
+            () => {
+              if ($('#params').classList.contains('open'))
+                $('.detail').scrollIntoView({
+                  behavior: motion.matches ? 'instant' : 'smooth',
+                  block: 'nearest',
+                });
+            },
+            motion.matches ? 0 : 470,
+          );
+      };
+      $('.help').onclick = () => $('dialog').showModal();
+      $('.close').onclick = () => $('dialog').close();
+      $('dialog').onclick = (e) => {
+        const r = $('dialog').getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+          $('dialog').close();
+      };
+      const explanations = {
+        严重警告: '硬盘控制器报告的关键异常。0x00 表示当前没有触发这些警告，例如备用空间不足或过热。',
+        可用备用空间: '硬盘专门留作替换故障存储单元的空间。100% 表示这部分储备充足，与盘符下的可用容量无关。',
+        备用空间阈值: '厂商为备用空间设定的警戒线。当前备用空间为 100%，高于 10% 的警戒线。',
+        已用耐久度:
+          '厂商根据实际使用情况估算的磨损比例。2% 表示已消耗约 2% 的设计耐久度，无法据此推算还能用几年。',
+        介质与数据完整性错误:
+          '硬盘发现且无法纠正的数据错误次数。当前为 0。如果开始增加，请尽快备份重要文件。',
+        主机写入量: '电脑累计写给这块硬盘的数据量。这块 NVMe 盘的 25,000,000 个计量单位约合 12.8 TB。',
+        通电次数: '硬盘从断电到重新通电的累计次数。频繁开关机也会让它增加，单看次数不能判断故障。',
+        待处理扇区: '有 4 个扇区读取不稳定，硬盘还在等待复查。相关文件可能难以读取，建议先备份重要数据。',
+        已重映射扇区: () =>
+          drives[current].id === 'hdd'
+            ? '硬盘已用备用扇区替换了 2 个有问题的扇区。请先备份，并留意这个数字是否继续增加。'
+            : '存储单元出现问题时，硬盘可以用备用区域替换。当前未记录到此类替换。',
+        离线无法校正扇区: '硬盘在内部离线检查中发现、且无法纠正的扇区数。当前为 0，其他检测项仍需单独查看。',
+        接口校验错误: '数据在硬盘与电脑之间传输时校验失败的次数。如果持续增加，可先检查数据线和接口。',
+        磨损均衡计数: '反映闪存擦写磨损程度。本盘的 93 是厂商换算后的指标，不能直接当作剩余寿命百分比。',
+        预留块使用量: '固态硬盘为替换故障存储块而动用的备用块数量。当前为 0，表示尚未记录到使用。',
+        无法校正的错误: '硬盘用自身纠错机制仍无法修复的数据错误次数。若数值增加，应优先备份重要数据。',
+        通电时间: '硬盘累计通电运行的时长。它与电脑本次开机时长不同，也不能直接推算剩余寿命。',
+        当前温度: '硬盘传感器最近一次报告的温度。如果长时间高于该型号的工作温度范围，请检查散热。',
+      };
+      const hint = $('#hint');
+      let activeQuestion = null;
+      function hideHint() {
+        if (!activeQuestion) return;
+        activeQuestion.setAttribute('aria-expanded', 'false');
+        activeQuestion.removeAttribute('aria-describedby');
+        activeQuestion = null;
+        hint.hidden = true;
+      }
+      function placeHint() {
+        if (!activeQuestion) return;
+        const box = activeQuestion.getBoundingClientRect();
+        if (box.bottom < 0 || box.top > innerHeight) {
+          hideHint();
+          return;
+        }
+        const width = hint.offsetWidth,
+          height = hint.offsetHeight,
+          x = box.left + box.width / 2,
+          y = box.top + box.height / 2;
+        let left, top, arrowX, arrowY;
+        if (box.right + width + 28 <= innerWidth) {
+          left = box.right + 12;
+          top = Math.max(12, Math.min(innerHeight - height - 12, y - height / 2));
+          arrowX = -6;
+          arrowY = Math.max(14, Math.min(height - 26, y - top - 6));
+        } else {
+          const below = box.bottom + height + 24 <= innerHeight;
+          left = Math.max(14, Math.min(innerWidth - width - 14, x - width / 2));
+          top = below ? box.bottom + 12 : box.top - height - 12;
+          arrowX = Math.max(14, Math.min(width - 26, x - left - 6));
+          arrowY = below ? -6 : height - 6;
+        }
+        hint.style.left = left + 'px';
+        hint.style.top = Math.max(8, top) + 'px';
+        hint.style.setProperty('--arrow', arrowX + 'px');
+        hint.style.setProperty('--top', arrowY + 'px');
+      }
+      document.addEventListener('click', (e) => {
+        const button = e.target.closest('.question');
+        if (hint.contains(e.target)) return;
+        const same = button === activeQuestion;
+        hideHint();
+        if (!button || same) return;
+        const name = button.parentElement.firstChild.textContent;
+        const description = explanations[name];
+        hint.querySelector('strong').textContent = name;
+        hint.querySelector('div').textContent =
+          typeof description === 'function' ? description() : description;
+        activeQuestion = button;
+        hint.hidden = false;
+        button.setAttribute('aria-expanded', 'true');
+        button.setAttribute('aria-describedby', 'hint');
+        placeHint();
+      });
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' || e.key === 'Tab') hideHint();
+      });
+      window.addEventListener('resize', placeHint);
+      window.addEventListener('scroll', placeHint, { passive: true });
+      const speed = $('#speed'),
+        ai = $('#ai'),
+        settings = $('#settings'),
+        removeDialog = $('#remove');
+      const disk = () => drives[current];
+      function el(tag, content, cls) {
+        const node = document.createElement(tag);
+        if (content !== undefined) node.textContent = content;
+        if (cls) node.className = cls;
+        return node;
+      }
+      const compare = $('#compare');
+      for (const modal of [speed, ai, settings, removeDialog, $('#manual'), compare]) {
+        modal.querySelector('.close').onclick = () => modal.close();
+        modal.onclick = (e) => {
+          if (e.target !== modal) return;
+          const r = modal.getBoundingClientRect();
+          if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
+            modal.close();
+        };
+      }
+      function identify(panel, subtitle, device = disk()) {
+        panel.querySelector('.drive use').setAttribute('href', '#' + device.id);
+        panel.querySelector('.speed-drive strong').textContent = device.name + ' · ' + device.model;
+        panel.querySelector('.speed-drive div div').textContent = subtitle;
+      }
+      function getSaved(key, fallback) {
+        try {
+          return JSON.parse(localStorage.getItem(key)) ?? fallback;
+        } catch {
+          return fallback;
+        }
+      }
+      const historyKey = (type, device) => 'disklens-v2-' + type + '-' + device.id;
+      function records(type, device = disk()) {
+        const list = getSaved(historyKey(type, device), []);
+        return Array.isArray(list) ? list : [];
+      }
+      function saveRecords(type, list, device) {
+        try {
+          if (list.length) localStorage.setItem(historyKey(type, device), JSON.stringify(list));
+          else localStorage.removeItem(historyKey(type, device));
+        } catch {
+          return false;
+        }
+        showLog(type, device);
+        return true;
+      }
+      function addRecord(type, item, device = disk()) {
+        item.at = new Date().toLocaleString('zh-CN', { hour12: false });
+        item.id = Date.now() + '-' + Math.random().toString(36).slice(2);
+        return saveRecords(type, [item, ...records(type, device)], device);
+      }
+      const rates = (r) =>
+        '读取 ' + r.read.toLocaleString('en-US') + ' MB/s　写入 ' + r.write.toLocaleString('en-US') + ' MB/s';
+      function showLog(type, device = disk()) {
+        const log = $('#' + type + '-log'),
+          list = records(type, device);
+        log.querySelector('span').textContent = list.length;
+        const root = log.querySelector('div');
+        root.replaceChildren();
+        if (!list.length) root.append(el('div', '该硬盘暂无记录', 'sub'));
+        for (const item of list) {
+          const line = el('div', undefined, 'record');
+          const body = el(type === 'ai' ? 'details' : 'div');
+          if (type === 'ai') {
+            body.append(el('summary', item.service + ' · ' + item.at), reportCard(item));
+          } else {
+            body.append(el('strong', rates(item)), el('span', item.at + ' · 1 GiB · 模拟', 'when'));
+          }
+          const del = el('button', undefined, 'delete');
+          del.innerHTML = icons('trash');
+          del.title = '删除记录';
+          del.setAttribute('aria-label', '删除 ' + item.at + ' 的记录');
+          del.onclick = () => {
+            $('#remove-title').textContent = '删除这条' + (type === 'ai' ? '分析' : '测速') + '记录？';
+            $('#remove-text').textContent = device.name + ' · ' + item.at;
+            $('#confirm-remove').onclick = () => {
+              if (
+                !saveRecords(
+                  type,
+                  records(type, device).filter((row) => row.id !== item.id),
+                  device,
+                )
+              ) {
+                $('#remove-text').textContent = '删除失败，请检查本地存储权限。';
+                return;
+              }
+              if (type === 'ai' && $('#report').dataset.id === item.id) loadLastReport();
+              if (type === 'speed' && speed.dataset.id === item.id && !testing) loadLastSpeed();
+              removeDialog.close();
+            };
+            removeDialog.showModal();
+          };
+          line.append(body, del);
+          root.append(line);
+        }
+      }
+      const sampleSpeeds = { nvme: [7128, 6452], hdd: [184, 168], sata: [556, 513] };
+      const meters = all('.meter');
+      meters.forEach((meter, i) => {
+        const id = 'arc-speed-' + i;
+        meter.insertAdjacentHTML(
+          'beforeend',
+          '<div class="speed-gauge"><svg viewBox="0 0 220 146" aria-hidden="true"><defs><linearGradient id="' +
+            id +
+            '"><stop stop-color="var(--start)"/><stop offset="1" stop-color="var(--stroke)"/></linearGradient></defs><g fill="none" stroke-linecap="round"><path d="M20 118A91 91 0 1 1 200 118" stroke="var(--track)" stroke-width="14"/><path class="speed-line" pathLength="100" d="M20 118A91 91 0 1 1 200 118" stroke="url(#' +
+            id +
+            ')" stroke-width="14"/></g></svg><div class="speed-reading"><b>—</b><small>MB/s</small></div></div>',
+        );
+      });
+      let testing = false,
+        frame;
+      const speedRun = $('#run-test');
+      let speedDevice;
+      function paintSpeed(read, write, percent, state) {
+        const max = { nvme: 8000, hdd: 250, sata: 650 }[speedDevice.id];
+        [read, write].forEach((v, i) => {
+          meters[i].querySelector('b').textContent = v == null ? '—' : v.toLocaleString('en-US');
+          const path = meters[i].querySelector('.speed-line');
+          path.setAttribute('stroke-dasharray', Math.min(100, ((v || 0) * 100) / max) + ' 100');
+          path.style.opacity = v ? 1 : 0;
+        });
+        $('.progress div').style.transform = 'scaleX(' + percent / 100 + ')';
+        $('.progress').setAttribute('aria-valuenow', percent);
+        $('#percent').textContent = percent + '%';
+        if ($('#speed-state').textContent !== state) $('#speed-state').textContent = state;
+      }
+      function loadLastSpeed() {
+        const item = records('speed', speedDevice)[0];
+        speed.dataset.id = item?.id || '';
+        setComparisonResult(item);
+        paintSpeed(item?.read, item?.write, item ? 100 : 0, item ? '最近测速 · ' + item.at : '准备就绪');
+        speedRun.textContent = item ? '重新测速' : '开始测速';
+      }
+      function endSpeed() {
+        cancelAnimationFrame(frame);
+        testing = false;
+        speedRun.classList.remove('stop');
+        speedRun.textContent = '重新测速';
+      }
+      $('.speed-launch[aria-controls="speed"]').onclick = () => openSpeed(disk());
+      function openSpeed(device) {
+        speedDevice = device;
+        restoreSpec(device);
+        identify(speed, device.type + ' · ' + device.size + '　/　1 GiB · 1 次', device);
+        $('#speed-note').textContent =
+          device.id === 'hdd' ? '存在异常扇区，建议先备份。仅演示测速。' : '模拟测速，不读写硬盘';
+        $('#speed-log').open = false;
+        showLog('speed', device);
+        loadLastSpeed();
+        speed.showModal();
+        speed.scrollTop = 0;
+      }
+      speed.onclose = () => {
+        stopLookup();
+        endSpeed();
+        if (compare.open) renderComparison();
+      };
+      speedRun.onclick = () => {
+        if (testing) {
+          endSpeed();
+          paintSpeed(null, null, 0, '已停止，未保存记录');
+          setComparisonResult(null);
+          return;
+        }
+        testing = true;
+        setComparisonResult(null);
+        speed.dataset.id = '';
+        speedRun.classList.add('stop');
+        speedRun.textContent = '停止测速';
+        const [read, write] = sampleSpeeds[speedDevice.id],
+          start = performance.now();
+        let last = -1;
+        function step(now) {
+          if (!testing || !speed.open) return;
+          const t = Math.min(1, (now - start) / 4600);
+          const pct = Math.floor(t * 100);
+          if (t >= 1) {
+            endSpeed();
+            const item = { read, write };
+            const saved = addRecord('speed', item, speedDevice);
+            speed.dataset.id = saved ? item.id : '';
+            setComparisonResult(item);
+            paintSpeed(read, write, 100, saved ? '测速完成 · 已保存' : '测速完成 · 无法保存到本地');
+            return;
+          }
+          if (pct !== last) {
+            last = pct;
+            const sample = (v, p) =>
+              Math.round(v * (motion.matches ? 0.96 : 1 - (1 - p) ** 4 + 0.018 * Math.sin(p * 24) * (1 - p)));
+            paintSpeed(
+              t < 0.5 ? null : sample(read, t * 2 - 1),
+              t < 0.5 ? sample(write, 2 * t) : write,
+              pct,
+              t < 0.5 ? '正在写入…' : '正在读取…',
+            );
+          }
+          frame = requestAnimationFrame(step);
+        }
+        step(start);
+      };
+      // Offline demonstration. Match exact model, capacity and interface before comparing.
+      const specCatalog = [
+        {
+          model: 'Samsung 990 PRO',
+          size: '2 TB',
+          type: 'NVMe SSD',
+          read: 7450,
+          write: 6900,
+          source: '三星官网',
+          url: 'https://www.samsung.com/us/memory-storage/nvme-ssd/990-pro-2tb-nvme-pcie-gen-4-mz-v9p2t0b-am/',
+        },
+        {
+          model: 'Samsung 870 EVO',
+          size: '1 TB',
+          type: 'SATA SSD',
+          read: 560,
+          write: 530,
+          source: '三星官网',
+          url: 'https://www.samsung.com/us/business/memory-storage/sata-ssd/870-evo-1tb-sku-mz-77e1t0e/',
+        },
+        {
+          model: 'WD Blue WD40EZAX',
+          size: '4 TB',
+          type: 'HDD',
+          read: null,
+          write: null,
+          transfer: 180,
+          source: '西数规格表',
+          url: 'https://documents.westerndigital.com/content/dam/doc-library/zh_cn/assets/public/western-digital/product/internal-drives/wd-blue-hdd/data-sheet-western-digital-wd-blue-pc-hdd.pdf#page=2',
+        },
+      ];
+      const specKey = (d) => 'disklens-spec-v1-' + JSON.stringify([d.model, d.size, d.type]);
+      const catalogEntry = (d) =>
+        specCatalog.find((s) => s.model === d.model && s.size === d.size && s.type === d.type);
+      const lookup = $('#lookup');
+      const specBoxes = meters.map((meter) => {
+        const box = el('div', undefined, 'spec-metrics');
+        box.setAttribute('aria-live', 'polite');
+        meter.append(box);
+        return box;
+      });
+      let spec = null,
+        measured = null,
+        lookupTimer;
+      const speedText = (n) => n.toLocaleString('en-US') + ' MB/s';
+      function setComparisonResult(item) {
+        measured = item;
+        for (const [i, field] of ['read', 'write'].entries()) {
+          const box = specBoxes[i];
+          box.replaceChildren();
+          if (!spec) continue;
+          const ceiling = spec[field],
+            actual = item?.[field];
+          if (!Number.isFinite(ceiling) || ceiling <= 0) {
+            box.textContent = '官方未单列' + (i === 0 ? '读取' : '写入') + '速度';
+            continue;
+          }
+          box.append('官方上限', el('b', speedText(ceiling)));
+          const relative = el('div', undefined, 'spec-relative');
+          if (Number.isFinite(actual)) {
+            const difference = actual - ceiling;
+            const delta =
+              difference === 0
+                ? '与标称相同'
+                : (difference > 0 ? '高出 ' : '低于 ') + speedText(Math.abs(difference));
+            const percent = ((actual / ceiling) * 100).toFixed(1) + '%';
+            relative.append(el('strong', '标称的 ' + percent), el('span', delta));
+          } else relative.textContent = testing ? '测速完成后对比' : '等待测速';
+          box.append(relative);
+        }
+      }
+      function displaySpec(saved) {
+        speed.classList.toggle('has-spec', !!spec);
+        $('#spec-info').hidden = !spec;
+        lookup.querySelector('span').textContent = spec ? 'AI 更新参数' : 'AI 查官方参数';
+        if (spec) {
+          const link = $('#spec-link');
+          link.href = spec.url;
+          link.textContent = spec.source + ' ↗';
+          $('#spec-time').textContent = (saved ? '已保存' : '未保存') + ' · ' + spec.at;
+          $('#spec-time').title = '模拟查询 · ' + spec.service;
+          $('#spec-note').textContent = spec.transfer
+            ? '最大内部传输速率 ' + speedText(spec.transfer) + '，未区分顺序读取和写入。'
+            : '标称为特定条件下的峰值，仅作性能参考。';
+        }
+        setComparisonResult(measured);
+      }
+      function stopLookup() {
+        clearTimeout(lookupTimer);
+        lookup.disabled = false;
+        $('#clear-spec').disabled = false;
+      }
+      function restoreSpec(device) {
+        stopLookup();
+        measured = null;
+        const cached = getSaved(specKey(device), null);
+        const reference = catalogEntry(device);
+        spec =
+          cached &&
+          reference &&
+          Object.keys(reference).every((k) => cached[k] === reference[k]) &&
+          typeof cached.at === 'string'
+            ? cached
+            : null;
+        displaySpec(true);
+      }
+      lookup.onclick = () => {
+        const target = speedDevice;
+        const service = serviceName();
+        lookup.disabled = true;
+        $('#clear-spec').disabled = true;
+        lookup.querySelector('span').textContent = '模拟查询中…';
+        lookupTimer = setTimeout(() => {
+          stopLookup();
+          if (!speed.open || speedDevice !== target) return;
+          const reference = catalogEntry(target);
+          if (!reference) {
+            lookup.querySelector('span').textContent = '未找到 · 重试';
+            return;
+          }
+          spec = { ...reference, at: new Date().toLocaleString('zh-CN', { hour12: false }), service };
+          let saved = true;
+          try {
+            localStorage.setItem(specKey(target), JSON.stringify(spec));
+          } catch {
+            saved = false;
+          }
+          displaySpec(saved);
+          specBoxes.forEach((box) => animateIn(box));
+        }, 850);
+      };
+      $('#clear-spec').onclick = () => {
+        const target = speedDevice;
+        $('#remove-title').textContent = '清除这块盘的官方参数？';
+        $('#remove-text').textContent = target.model + ' · ' + target.size + '，保留全部测速记录。';
+        $('#confirm-remove').onclick = () => {
+          try {
+            localStorage.removeItem(specKey(target));
+          } catch {
+            $('#remove-text').textContent = '清除失败，请检查本地存储权限。';
+            return;
+          }
+          spec = null;
+          displaySpec(false);
+          removeDialog.close();
+        };
+        removeDialog.showModal();
+      };
+      const providers = [
+        ['OpenAI', 'OpenAI Responses', 'https://api.openai.com/v1', ['gpt-4.1-mini', 'gpt-4.1']],
+        [
+          'DeepSeek',
+          'OpenAI Chat Completions',
+          'https://api.deepseek.com/v1',
+          ['deepseek-chat', 'deepseek-reasoner'],
+        ],
+        [
+          '通义千问',
+          'OpenAI Chat Completions',
+          'https://dashscope.aliyuncs.com/compatible-mode/v1',
+          ['qwen-plus', 'qwen-max'],
+        ],
+        [
+          'Anthropic',
+          'Anthropic Messages',
+          'https://api.anthropic.com/v1',
+          ['claude-sonnet-4-5', 'claude-haiku-4-5'],
+        ],
+        [
+          'Google Gemini',
+          'Gemini GenerateContent',
+          'https://generativelanguage.googleapis.com/v1beta',
+          ['gemini-2.5-flash', 'gemini-2.5-pro'],
+        ],
+        ['Ollama 本地', 'Ollama Chat', 'http://localhost:11434/api', ['qwen3:8b', 'llama3.2']],
+        ['自定义兼容接口', 'OpenAI Chat Completions', 'http://localhost:1234/v1', ['local-model']],
+      ];
+      const provider = $('#provider'),
+        protocol = $('#protocol'),
+        modelSelect = $('#model-select'),
+        customModel = $('#model-id');
+      const configKey = 'disklens-v2-preferences';
+      const defaults = {
+        vendor: 0,
+        protocol: providers[0][1],
+        endpoint: providers[0][2],
+        model: providers[0][3][0],
+        includeSpeed: true,
+      };
+      let prefs = getSaved(configKey, defaults);
+      if (!providers[prefs.vendor] || !prefs.model) prefs = defaults;
+      const serviceName = () => providers[prefs.vendor][0] + ' · ' + prefs.model;
+      providers.forEach(([name], i) => provider.add(new Option(name, i)));
+      new Set(providers.map((p) => p[1])).forEach((name) => protocol.add(new Option(name, name)));
+      const vendor = () => providers[provider.selectedIndex];
+      function pickModel() {
+        customModel.hidden = modelSelect.value !== 'manual';
+        customModel.required = !customModel.hidden;
+      }
+      function populateModels(selected) {
+        const options = vendor()[3];
+        modelSelect.replaceChildren(
+          ...options.map((id) => new Option(id, id)),
+          new Option('手动输入模型 ID', 'manual'),
+        );
+        modelSelect.value = options.includes(selected) ? selected : 'manual';
+        customModel.value = modelSelect.value === 'manual' ? selected : '';
+        pickModel();
+      }
+      let discoveryTimer;
+      function stopDiscovery() {
+        clearTimeout(discoveryTimer);
+        $('#discover').disabled = false;
+        $('#save-settings').disabled = false;
+        $('#discover').textContent = '检测模型';
+      }
+      function vendorChanged(saved) {
+        stopDiscovery();
+        const [, api, base, models] = vendor();
+        $('#secret').value = '';
+        $('#secret-field').hidden = api === 'Ollama Chat';
+        protocol.value = saved?.protocol || api;
+        $('#endpoint').value = saved?.endpoint || base;
+        $('#advanced').open = provider.selectedIndex === providers.length - 1;
+        $('#config-status').textContent = '已载入示例模型，可模拟检测';
+        populateModels(saved?.model || models[0]);
+      }
+      function openSettings() {
+        provider.selectedIndex = prefs.vendor;
+        vendorChanged(prefs);
+        $('#attach-speed').checked = prefs.includeSpeed;
+        settings.showModal();
+        settings.scrollTop = 0;
+      }
+      settings.onclose = () => {
+        stopDiscovery();
+        $('#secret').value = '';
+      };
+      $('#settings-launch').onclick = openSettings;
+      $('#choose-model').onclick = openSettings;
+      provider.onchange = () => vendorChanged();
+      modelSelect.onchange = pickModel;
+      $('#discover').onclick = () => {
+        $('#discover').disabled = true;
+        $('#save-settings').disabled = true;
+        $('#discover').textContent = '检测中…';
+        $('#config-status').textContent = '';
+        discoveryTimer = setTimeout(() => {
+          stopDiscovery();
+          populateModels(vendor()[3].includes(modelSelect.value) ? modelSelect.value : vendor()[3][0]);
+          $('#config-status').textContent = '模拟检测到 ' + vendor()[3].length + ' 个模型，已更新下拉列表';
+        }, 650);
+      };
+      function showModel() {
+        $('#choose-model').replaceChildren(el('span', serviceName()));
+        $('#choose-model').insertAdjacentHTML('beforeend', icons('config'));
+      }
+      $('#ai-form').onsubmit = (e) => {
+        e.preventDefault();
+        const endpoint = new URL($('#endpoint').value);
+        if (
+          !['http:', 'https:'].includes(endpoint.protocol) ||
+          endpoint.username ||
+          endpoint.password ||
+          endpoint.search ||
+          endpoint.hash
+        ) {
+          $('#config-status').textContent = '请填写不含凭据和查询参数的 HTTP 或 HTTPS 地址。';
+          $('#advanced').open = true;
+          return;
+        }
+        const model = customModel.hidden ? modelSelect.value : customModel.value.trim();
+        if (!model) {
+          $('#config-status').textContent = '请填写模型 ID';
+          return;
+        }
+        const next = {
+          vendor: provider.selectedIndex,
+          protocol: protocol.value,
+          endpoint: $('#endpoint').value,
+          model,
+          includeSpeed: $('#attach-speed').checked,
+        };
+        try {
+          localStorage.setItem(configKey, JSON.stringify(next));
+        } catch {
+          $('#config-status').textContent = '无法保存，请检查浏览器本地存储权限。';
+          return;
+        }
+        prefs = next;
+        showModel();
+        settings.close();
+        if (!ai.open) notify('AI 偏好已保存，密钥未保存');
+      };
+      const findings = {
+        nvme: [
+          '未触发严重警告，介质错误为 0，已用耐久度为 2%。当前读数未见明显异常。',
+          '维持现有散热，定期备份。后续关注介质错误计数和可用备用空间的变化。',
+        ],
+        hdd: [
+          '4 个扇区读取不稳定，另有 2 个已被替换。当前温度正常，仍需优先处理数据风险。',
+          '先备份重要文件，暂缓写入测速和整理磁盘。备份后复查 C5、05 两项，若继续增长，考虑更换硬盘。',
+        ],
+        sata: [
+          '未记录到重映射或无法校正的错误。磨损均衡值为 93，不能直接换算成剩余寿命。',
+          '保留足够的可用空间，检查系统的 TRIM 设置，定期备份并观察磨损指标变化。',
+        ],
+      };
+      function reportCard(item) {
+        const card = el('div', undefined, 'advice');
+        card.append(
+          el('h3', '健康分析'),
+          el('div', item.finding),
+          el('h3', '优化建议'),
+          el('div', item.advice),
+          el('span', item.snapshot, 'when'),
+          el('span', item.service + ' · ' + item.at + ' · 模拟', 'when'),
+        );
+        return card;
+      }
+      function loadLastReport() {
+        const last = records('ai')[0];
+        $('#report').dataset.id = last?.id || '';
+        $('#report').replaceChildren(...(last ? [reportCard(last)] : []));
+        $('#analyze').textContent = last ? '重新分析' : '开始分析';
+      }
+      let analysisTimer;
+      function stopAnalysis() {
+        clearTimeout(analysisTimer);
+        $('#choose-model').disabled = false;
+        $('#analyze').disabled = false;
+      }
+      $('#ai-launch').onclick = () => {
+        showModel();
+        identify(ai, disk().score + ' 分 · ' + disk().state + ' · ' + disk().temp + ' °C');
+        $('#ai-log').open = false;
+        showLog('ai');
+        loadLastReport();
+        ai.showModal();
+        ai.scrollTop = 0;
+      };
+      ai.onclose = stopAnalysis;
+      $('#analyze').onclick = () => {
+        const d = disk(),
+          [finding, advice] = findings[d.id],
+          latest = prefs.includeSpeed && records('speed')[0];
+        const snapshot =
+          d.model +
+          ' · ' +
+          d.score +
+          ' 分 · ' +
+          d.temp +
+          ' °C · ' +
+          d.hours +
+          ' 小时' +
+          (latest ? ' · ' + rates(latest) : '');
+        const item = { service: serviceName(), finding, advice, snapshot };
+        $('#report').replaceChildren();
+        $('#report').dataset.id = '';
+        $('#choose-model').disabled = true;
+        $('#analyze').disabled = true;
+        $('#analyze').textContent = '分析中…';
+        analysisTimer = setTimeout(() => {
+          if (!ai.open) return;
+          stopAnalysis();
+          const saved = addRecord('ai', item);
+          $('#report').dataset.id = saved ? item.id : '';
+          $('#report').replaceChildren(reportCard(item));
+          if (!saved) $('#report').append(el('div', '本地存储不可用，报告未保存。', 'warn-text'));
+          $('#analyze').textContent = '重新分析';
+          animateIn($('#report'));
+        }, 900);
+      };
+      let toastTimer;
+      function notify(text) {
+        clearTimeout(toastTimer);
+        $('#toast').textContent = text;
+        $('#toast').hidden = false;
+        toastTimer = setTimeout(() => ($('#toast').hidden = true), 2400);
+      }
+      document.addEventListener(
+        'click',
+        () => {
+          $('#toast').hidden = true;
+        },
+        true,
+      );
+      function diagnosticText() {
+        const d = disk();
+        const fields = all('tbody tr').map((row) => {
+          const [label, key, reading, status] = [...row.cells].map((cell) => cell.textContent);
+          return label + ' (' + key + ')　' + reading + (status === '需关注' ? '　需关注' : '');
+        });
+        return [
+          '请根据下列硬盘信息，分析健康状况、风险和优化建议。先说明是否需要备份，再按优先级列出操作，指出无法判断的项目。',
+          'DiskLens 原型 · 以下均为模拟数据',
+          d.model + ' · ' + d.type + ' · ' + d.size,
+          '综合评分 ' + d.score + ' 分 · ' + d.state + '（仅供参考）',
+          '上次检测 ' + d.checked,
+          'S.M.A.R.T. / 健康日志',
+          ...fields,
+          ...(d.id === 'hdd' ? [] : ['累计写入 ' + d.total + ' TB']),
+        ].join('\n');
+      }
+      $('#copy-health').onclick = async () => {
+        const text = diagnosticText();
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {
+          const modal = $('#manual'),
+            area = modal.querySelector('textarea');
+          area.value = text;
+          modal.showModal();
+          area.select();
+          try {
+            if (!document.execCommand('copy')) return;
+          } catch {
+            return;
+          }
+          modal.close();
+        }
+        notify('已复制健康信息，可粘贴至网页版 AI');
+      };
+      const pairChoices = all('.pair-choice');
+      const pairButtons = all('.pair-actions button');
+      const pair = [];
+      function gradeCard(device) {
+        const alerts = device.rows.filter((row) => row[3] === '需关注').length;
+        const card = el('div', undefined, alerts ? 'pair-grade warn' : 'pair-grade');
+        const ring = el('div', undefined, 'pair-ring');
+        ring.innerHTML =
+          '<svg viewBox="0 0 80 80" aria-hidden="true"><circle cx="40" cy="40" r="36" stroke="var(--track)" stroke-width="6" fill="none"/><circle cx="40" cy="40" r="36" stroke="currentColor" stroke-width="6" stroke-linecap="round" fill="none" pathLength="100" stroke-dasharray="' +
+          device.score +
+          ' 100"/></svg>';
+        ring.append(el('b', device.score));
+        const status = el('div', device.state);
+        status.append(el('small', alerts ? alerts + ' 项需关注' : '未见异常'));
+        card.append(ring, status);
+        return card;
+      }
+      function renderComparison() {
+        const root = $('#comparison');
+        root.replaceChildren();
+        const latest = pair.map((d) => records('speed', d)[0]);
+        pairChoices.forEach((choice, i) => {
+          const d = pair[i],
+            picker = choice.querySelector('select');
+          for (const option of picker.options) option.disabled = option.value === pair[1 - i].id;
+          picker.value = d.id;
+          choice.querySelector('.drive use').setAttribute('href', '#' + d.id);
+          choice.querySelector('.sub').textContent = d.model;
+          const button = pairButtons[i];
+          button.textContent = latest[i] ? '查看测速' : '去测速';
+          button.setAttribute('aria-label', d.name + ' ' + button.textContent);
+          if (latest[i]) button.append(el('small', latest[i].at));
+        });
+        function line(label, draw, style = '') {
+          const row = el('div', undefined, 'pair-line ' + style);
+          row.append(draw(pair[0], 0), el('span', label), draw(pair[1], 1));
+          root.append(row);
+        }
+        function metric(label, read) {
+          line(label, (d) => {
+            const text = read(d);
+            return el('div', text ?? '—', text == null ? 'none' : '');
+          });
+        }
+        line('健康评分', gradeCard, 'pair-score');
+        metric('类型 / 容量', (d) => d.type + ' · ' + d.size);
+        metric('当前温度', (d) => d.temp + ' °C');
+        metric('通电时间', (d) => d.hours.toLocaleString('en-US') + ' 小时');
+        metric('通电次数', (d) => d.rows.find((row) => row[0] === '通电次数')?.[2]);
+        metric('累计写入', (d) => (d.id === 'hdd' ? null : d.total + ' TB'));
+        for (const [field, label] of [
+          ['read', '顺序读取'],
+          ['write', '顺序写入'],
+        ]) {
+          const values = latest.map((item) => item?.[field]);
+          const peak = values.every(Number.isFinite) ? Math.max(...values) : 0;
+          line(
+            label,
+            (_, i) => {
+              const v = values[i];
+              if (!Number.isFinite(v)) return el('div', '未测速', 'none');
+              const cell = el('div', v.toLocaleString('en-US'));
+              cell.append(el('small', ' MB/s'));
+              if (peak) {
+                const bar = el('i');
+                bar.style.setProperty('--ratio', (v / peak) * 100 + '%');
+                cell.append(bar);
+              }
+              return cell;
+            },
+            'pair-speed',
+          );
+        }
+        animateIn(root);
+      }
+      pairChoices.forEach((choice, side) => {
+        const select = choice.querySelector('select');
+        for (const d of drives) select.add(new Option(d.name, d.id));
+        select.onchange = () => {
+          const device = drives.find((d) => d.id === select.value);
+          if (device && device.id !== pair[1 - side].id) pair[side] = device;
+          renderComparison();
+        };
+        pairButtons[side].onclick = () => openSpeed(pair[side]);
+      });
+      $('#swap').onclick = () => {
+        pair.reverse();
+        renderComparison();
+      };
+      $('#compare-launch').disabled = drives.length < 2;
+      $('#compare-launch').onclick = () => {
+        const other = pair.find((d) => d.id !== disk().id) ?? drives.find((d) => d.id !== disk().id);
+        if (!other) return;
+        pair.splice(0, 2, disk(), other);
+        renderComparison();
+        compare.showModal();
+        compare.scrollTop = 0;
+      };
+      function theme(mode) {
+        document.documentElement.dataset.theme = mode;
+        for (const b of all('[data-mode]')) b.setAttribute('aria-pressed', b.dataset.mode === mode);
+      }
+      for (const b of all('[data-mode]'))
+        b.onclick = () => {
+          const mode = b.dataset.mode;
+          if (document.documentElement.dataset.theme === mode) return;
+          if (document.startViewTransition && !motion.matches)
+            document.startViewTransition(() => theme(mode));
+          else theme(mode);
+          try {
+            localStorage.setItem('disklens-mode', mode);
+          } catch {}
+        };
+      try {
+        theme(localStorage.getItem('disklens-mode') === 'dark' ? 'dark' : 'light');
+      } catch {}
+      render();
+    </script>
+  </body>
+</html>
