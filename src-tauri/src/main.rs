@@ -210,10 +210,16 @@ async fn analyze(runtime: State<'_, Shared>, id: String) -> Result<Outcome<Analy
         let mut snapshot = summary(&d);
         if config.include_speed {
             if let Some(speed) = rt.db.history(&id)?.speeds.first() {
-                let speeds = format!(
-                    "4 KiB 随机读取 {} MB/s，写入 {} MB/s（队列深度 1，{}）",
-                    speed.read, speed.write, speed.at
-                );
+                let speeds = match (speed.seq_read, speed.seq_write) {
+                    (Some(seq_read), Some(seq_write)) => format!(
+                        "4 KiB 随机读取 {} MB/s、写入 {} MB/s；连续读取 {} MB/s、写入 {} MB/s（队列深度 1，{}）",
+                        speed.read, speed.write, seq_read, seq_write, speed.at
+                    ),
+                    _ => format!(
+                        "4 KiB 随机读取 {} MB/s，写入 {} MB/s（队列深度 1，{}）",
+                        speed.read, speed.write, speed.at
+                    ),
+                };
                 health.push_str("\r\n");
                 health.push_str(&speeds);
                 snapshot.push_str(" · ");

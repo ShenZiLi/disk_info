@@ -1,5 +1,5 @@
-//! One user-initiated 4 KiB random read then write pass through a fresh, delete-on-close file.
-//! The benchmark has no interface accepting a path or a raw device.
+//! One user-initiated 4 KiB random and 1 MiB sequential read/write pass through a fresh,
+//! delete-on-close file. The benchmark has no interface accepting a path or a raw device.
 use crate::{
     hardware::{self, Drive},
     store::{self, Result, Speed},
@@ -25,7 +25,7 @@ const CHUNKS: usize = 1024;
 const SIZE: u64 = (CHUNK * CHUNKS) as u64;
 // Random offsets are spread over the whole prepared file.
 const BLOCKS: usize = (CHUNK * CHUNKS) / BLOCK;
-// Each random phase runs at least this long, and at least this many operations.
+// Each measured phase runs at least this long, and at least this many operations.
 const PHASE: f64 = 5.;
 const MIN_OPS: usize = 256;
 
@@ -33,8 +33,16 @@ const MIN_OPS: usize = 256;
 pub struct Progress {
     id: String,
     percent: usize,
+    #[serde(default)]
+    phase: String,
+    // 4 KiB random read/write MB/s.
     read: Option<f64>,
     write: Option<f64>,
+    // 1 MiB sequential read/write MB/s.
+    #[serde(default)]
+    seq_read: Option<f64>,
+    #[serde(default)]
+    seq_write: Option<f64>,
 }
 
 #[derive(Default)]
@@ -195,13 +203,13 @@ fn next(seed: &mut u64) -> u64 {
     *seed
 }
 
-// Preparing the file is not measured: 0 to 40 percent.
+// Preparing the file is not measured: 0 to 20 percent.
 fn fill<T: Write>(
     file: &mut T,
-    id: &str,
     job: &Job<'_>,
     scratch: &mut Scratch,
     chunks: usize,
+    state: &mut Progress,
     emit: &mut dyn FnMut(Progress),
 ) -> Result<()> {
     for i in 1..=chunks {
@@ -210,18 +218,14 @@ fn fill<T: Write>(
         file.write_all(scratch.chunk())
             .map_err(|_| "写入中断，请检查设备和可用空间。")?;
         if i % 16 == 0 {
-            emit(Progress {
-                id: id.to_string(),
-                percent: i * 40 / chunks,
-                read: None,
-                write: None,
-            });
+            state.percent = i * 20 / chunks;
+            emit(state.clone());
         }
     }
     Ok(())
 }
 
-// One timed random phase. `base` is the progress percentage at its start.
+// One timed phase. `base` is the progress percentage at its start.
 struct Phase {
     blocks: usize,
     writing: bool,
@@ -232,10 +236,10 @@ struct Phase {
 // Synchronous 4 KiB operations at random offsets: queue depth 1, no host cache.
 fn scatter<T: Read + Write + Seek>(
     file: &mut T,
-    id: &str,
     job: &Job<'_>,
     scratch: &mut Scratch,
     phase: Phase,
+    state: &mut Progress,
     emit: &mut dyn FnMut(Progress),
 ) -> Result<f64> {
     let Phase {
@@ -244,6 +248,7 @@ fn scatter<T: Read + Write + Seek>(
         base,
         seconds,
     } = phase;
+    state.phase = if writing { "random_write" } else { "random_read" }.into();
     let mut seed = Uuid::new_v4().as_u128() as u64;
     let start = Instant::now();
     let mut done = 0usize;
@@ -267,15 +272,76 @@ fn scatter<T: Read + Write + Seek>(
         if done % 128 == 0 {
             let elapsed = start.elapsed().as_secs_f64();
             let rate = mb_per_sec(done * BLOCK, start);
-            emit(Progress {
-                id: id.to_string(),
-                percent: base + (30. * (elapsed / seconds).min(1.)) as usize,
-                read: (!writing).then_some(rate),
-                write: writing.then_some(rate),
-            });
+            state.percent = base + (20. * (elapsed / seconds).min(1.)) as usize;
+            if writing {
+                state.write = Some(rate);
+            } else {
+                state.read = Some(rate);
+            }
+            emit(state.clone());
             // A very slow device may not reach the operation floor in time.
             if done >= MIN_OPS && elapsed >= seconds
                 || seconds > 0. && done >= 32 && elapsed >= seconds * 3.
+            {
+                return Ok(rate);
+            }
+        }
+    }
+}
+
+// One timed sequential phase using 1 MiB unbuffered chunks.
+struct StreamPhase {
+    writing: bool,
+    base: usize,
+    seconds: f64,
+}
+
+fn stream<T: Read + Write + Seek>(
+    file: &mut T,
+    job: &Job<'_>,
+    scratch: &mut Scratch,
+    phase: StreamPhase,
+    state: &mut Progress,
+    emit: &mut dyn FnMut(Progress),
+) -> Result<f64> {
+    let StreamPhase {
+        writing,
+        base,
+        seconds,
+    } = phase;
+    state.phase = if writing { "seq_write" } else { "seq_read" }.into();
+    let mut pos = 0u64;
+    let start = Instant::now();
+    let mut done = 0usize;
+    loop {
+        job.check()?;
+        if pos + CHUNK as u64 > SIZE {
+            pos = 0;
+        }
+        file.seek(SeekFrom::Start(pos))
+            .map_err(|_| "临时文件定位失败")?;
+        let chunk = scratch.chunk();
+        if writing {
+            chunk[..8].copy_from_slice(&(done as u64 + 1).to_le_bytes());
+            file.write_all(chunk)
+        } else {
+            file.read_exact(chunk)
+        }
+        .map_err(|_| "读写中断，请检查设备和可用空间。")?;
+        pos += CHUNK as u64;
+        done += 1;
+        if done % 4 == 0 {
+            let elapsed = start.elapsed().as_secs_f64();
+            let rate = mb_per_sec(done * CHUNK, start);
+            state.percent = base + (20. * (elapsed / seconds).min(1.)) as usize;
+            if writing {
+                state.seq_write = Some(rate);
+            } else {
+                state.seq_read = Some(rate);
+            }
+            emit(state.clone());
+            if done >= 4 && elapsed >= seconds
+                || seconds > 0. && done >= 1 && elapsed >= seconds * 3.
             {
                 return Ok(rate);
             }
@@ -294,31 +360,65 @@ pub fn measure(
     job.check()?;
     let mut file = temporary(volume)?;
     let mut scratch = Scratch::new();
-    fill(&mut file, &d.id, job, &mut scratch, CHUNKS, &mut emit)?;
+    let mut state = Progress {
+        id: d.id.clone(),
+        percent: 0,
+        phase: "prepare".into(),
+        read: None,
+        write: None,
+        seq_read: None,
+        seq_write: None,
+    };
+    fill(&mut file, job, &mut scratch, CHUNKS, &mut state, &mut emit)?;
+    state.percent = 20;
     let read = scatter(
         &mut file,
-        &d.id,
         job,
         &mut scratch,
         Phase {
             blocks: BLOCKS,
             writing: false,
-            base: 40,
+            base: 20,
             seconds: PHASE,
         },
+        &mut state,
         &mut emit,
     )?;
     let write = scatter(
         &mut file,
-        &d.id,
         job,
         &mut scratch,
         Phase {
             blocks: BLOCKS,
             writing: true,
-            base: 70,
+            base: 40,
             seconds: PHASE,
         },
+        &mut state,
+        &mut emit,
+    )?;
+    let seq_read = stream(
+        &mut file,
+        job,
+        &mut scratch,
+        StreamPhase {
+            writing: false,
+            base: 60,
+            seconds: PHASE,
+        },
+        &mut state,
+        &mut emit,
+    )?;
+    let seq_write = stream(
+        &mut file,
+        job,
+        &mut scratch,
+        StreamPhase {
+            writing: true,
+            base: 80,
+            seconds: PHASE,
+        },
+        &mut state,
         &mut emit,
     )?;
     job.check()?;
@@ -329,7 +429,9 @@ pub fn measure(
         volume: volume.to_string(),
         read,
         write,
-        mode: "random".into(),
+        seq_read: Some(seq_read),
+        seq_write: Some(seq_write),
+        mode: "full".into(),
     })
 }
 
@@ -338,62 +440,118 @@ mod tests {
     use super::*;
     use std::io::Cursor;
     #[test]
-    fn random_phases_and_cancel() {
+    fn four_phases_and_cancel() {
         let slot = Slot::default();
         let job = slot.start("one").unwrap();
         assert!(slot.start("two").is_err());
         let mut f = Cursor::new(vec![]);
         let mut scratch = Scratch::new();
+        let mut state = Progress {
+            id: "one".into(),
+            percent: 0,
+            phase: "prepare".into(),
+            read: None,
+            write: None,
+            seq_read: None,
+            seq_write: None,
+        };
         let mut seen: Vec<usize> = vec![];
-        fill(&mut f, "one", &job, &mut scratch, 16, &mut |p| seen.push(p.percent)).unwrap();
-        assert_eq!(seen.last(), Some(&40));
+        fill(&mut f, &job, &mut scratch, 16, &mut state, &mut |p| {
+            seen.push(p.percent)
+        })
+        .unwrap();
+        assert_eq!(seen.last(), Some(&20));
         let mut seen: Vec<Progress> = vec![];
         let read = scatter(
             &mut f,
-            "one",
             &job,
             &mut scratch,
             Phase {
                 blocks: 4096,
                 writing: false,
-                base: 40,
+                base: 20,
                 seconds: 0.,
             },
+            &mut state,
             &mut |p| seen.push(p),
         )
         .unwrap();
         assert!(read > 0.);
         assert_eq!(seen.len(), 2);
-        assert_eq!((seen[1].percent, seen[1].read.is_some(), seen[1].write), (70, true, None));
+        assert_eq!(
+            (seen[1].percent, seen[1].phase.as_str(), seen[1].read.is_some(), seen[1].write),
+            (40, "random_read", true, None)
+        );
         let write = scatter(
             &mut f,
-            "one",
             &job,
             &mut scratch,
             Phase {
                 blocks: 4096,
                 writing: true,
-                base: 70,
+                base: 40,
                 seconds: 0.,
             },
+            &mut state,
             &mut |p| seen.push(p),
         )
         .unwrap();
         assert!(write > 0.);
-        assert_eq!((seen[3].percent, seen[3].write.is_some()), (100, true));
+        assert_eq!(
+            (seen[3].percent, seen[3].phase.as_str(), seen[3].write.is_some()),
+            (60, "random_write", true)
+        );
+        let seq_read = stream(
+            &mut f,
+            &job,
+            &mut scratch,
+            StreamPhase {
+                writing: false,
+                base: 60,
+                seconds: 0.,
+            },
+            &mut state,
+            &mut |p| seen.push(p),
+        )
+        .unwrap();
+        assert!(seq_read > 0.);
+        assert_eq!(
+            (seen[4].percent, seen[4].phase.as_str(), seen[4].seq_read.is_some()),
+            (80, "seq_read", true)
+        );
+        let seq_write = stream(
+            &mut f,
+            &job,
+            &mut scratch,
+            StreamPhase {
+                writing: true,
+                base: 80,
+                seconds: 0.,
+            },
+            &mut state,
+            &mut |p| seen.push(p),
+        )
+        .unwrap();
+        assert!(seq_write > 0.);
+        assert_eq!(
+            (seen[5].percent, seen[5].phase.as_str(), seen[5].seq_write.is_some()),
+            (100, "seq_write", true)
+        );
+        // Cumulative state keeps earlier results visible.
+        assert_eq!((seen[5].read, seen[5].write), (Some(read), Some(write)));
         slot.cancel("two").unwrap();
         assert!(job.check().is_ok());
         assert!(scatter(
             &mut f,
-            "one",
             &job,
             &mut scratch,
             Phase {
                 blocks: 4096,
                 writing: true,
-                base: 70,
+                base: 40,
                 seconds: 5.,
             },
+            &mut state,
             &mut |_| slot.cancel("one").unwrap()
         )
         .is_err());
@@ -416,8 +574,17 @@ mod tests {
         let slot = Slot::default();
         let job = slot.start("scratch").unwrap();
         let mut scratch = Scratch::new();
-        fill(&mut f, "scratch", &job, &mut scratch, 16, &mut |_| {}).unwrap();
-        let phase = |writing, base| Phase {
+        let mut state = Progress {
+            id: "scratch".into(),
+            percent: 0,
+            phase: "prepare".into(),
+            read: None,
+            write: None,
+            seq_read: None,
+            seq_write: None,
+        };
+        fill(&mut f, &job, &mut scratch, 16, &mut state, &mut |_| {}).unwrap();
+        let random = |writing, base| Phase {
             blocks: 4096,
             writing,
             base,
@@ -425,23 +592,46 @@ mod tests {
         };
         let read = scatter(
             &mut f,
-            "scratch",
             &job,
             &mut scratch,
-            phase(false, 40),
+            random(false, 20),
+            &mut state,
             &mut |_| {},
         )
         .unwrap();
         let write = scatter(
             &mut f,
-            "scratch",
             &job,
             &mut scratch,
-            phase(true, 70),
+            random(true, 40),
+            &mut state,
             &mut |_| {},
         )
         .unwrap();
-        assert!(read > 0. && write > 0.);
+        let sequential = |writing, base| StreamPhase {
+            writing,
+            base,
+            seconds: 0.,
+        };
+        let seq_read = stream(
+            &mut f,
+            &job,
+            &mut scratch,
+            sequential(false, 60),
+            &mut state,
+            &mut |_| {},
+        )
+        .unwrap();
+        let seq_write = stream(
+            &mut f,
+            &job,
+            &mut scratch,
+            sequential(true, 80),
+            &mut state,
+            &mut |_| {},
+        )
+        .unwrap();
+        assert!(read > 0. && write > 0. && seq_read > 0. && seq_write > 0.);
         assert_eq!(f.metadata().unwrap().len(), (16 * CHUNK) as u64);
         drop(f);
         assert!(!p.exists());

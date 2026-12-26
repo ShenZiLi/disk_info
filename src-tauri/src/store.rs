@@ -14,8 +14,13 @@ pub struct Speed {
     pub at: String,
     pub read: f64,
     pub write: f64,
+    // Sequential read/write MB/s. Missing in records saved before four-metric runs.
+    #[serde(default)]
+    pub seq_read: Option<f64>,
+    #[serde(default)]
+    pub seq_write: Option<f64>,
     pub volume: String,
-    // "random" (4 KiB, queue depth 1) or "sequential" for records saved by earlier versions.
+    // "full" for four-metric runs; "random" or "sequential" for records from earlier versions.
     #[serde(default = "sequential")]
     pub mode: String,
 }
@@ -195,6 +200,8 @@ mod tests {
             volume: "Z:".into(),
             read: 2.,
             write: 1.,
+            seq_read: Some(500.),
+            seq_write: Some(450.),
             mode: "random".into(),
         };
         for disk in ["left", "right"] {
@@ -254,13 +261,15 @@ mod tests {
         db.remove("left", "ai", "two").unwrap();
         let h = db.history("left").unwrap();
         assert!(h.analyses.is_empty() && h.spec.is_none());
-        assert_eq!(db.history("right").unwrap().speeds[0].mode, "random");
-        assert!(parse::<Speed>(
-            r#"{"id":"old","at":"t","read":2.0,"write":1.0,"volume":"Z:"}"#.to_string()
+        let recent = &db.history("right").unwrap().speeds[0];
+        assert_eq!(recent.mode, "random");
+        assert_eq!((recent.seq_read, recent.seq_write), (Some(500.), Some(450.)));
+        let old = parse::<Speed>(
+            r#"{"id":"old","at":"t","read":2.0,"write":1.0,"volume":"Z:"}"#.to_string(),
         )
-        .unwrap()
-        .mode
-            == "sequential");
+        .unwrap();
+        assert_eq!(old.mode, "sequential");
+        assert_eq!((old.seq_read, old.seq_write), (None, None));
         std::fs::remove_file(db.0).unwrap();
     }
 }
