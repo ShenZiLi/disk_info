@@ -9,15 +9,16 @@ use std::path::PathBuf;
 
 pub type Result<T> = std::result::Result<T, String>;
 #[derive(Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Speed {
     pub id: String,
     pub at: String,
     pub read: f64,
     pub write: f64,
     // Sequential read/write MB/s. Missing in records saved before four-metric runs.
-    #[serde(default)]
+    #[serde(default, alias = "seq_read")]
     pub seq_read: Option<f64>,
-    #[serde(default)]
+    #[serde(default, alias = "seq_write")]
     pub seq_write: Option<f64>,
     pub volume: String,
     // "full" for four-metric runs; "random" or "sequential" for records from earlier versions.
@@ -270,6 +271,15 @@ mod tests {
         .unwrap();
         assert_eq!(old.mode, "sequential");
         assert_eq!((old.seq_read, old.seq_write), (None, None));
+        let saved = serde_json::to_value(&speed).unwrap();
+        assert_eq!(saved["seqRead"], 500.);
+        assert!(saved.get("seq_read").is_none());
+        let snake = parse::<Speed>(
+            r#"{"id":"snake","at":"t","read":2.0,"write":1.0,"seq_read":300.0,"volume":"Z:"}"#
+                .to_string(),
+        )
+        .unwrap();
+        assert_eq!(snake.seq_read, Some(300.));
         std::fs::remove_file(db.0).unwrap();
     }
 }

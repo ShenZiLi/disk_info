@@ -30,6 +30,7 @@ const PHASE: f64 = 5.;
 const MIN_OPS: usize = 256;
 
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Progress {
     id: String,
     percent: usize,
