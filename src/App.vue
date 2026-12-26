@@ -78,35 +78,7 @@ function glow(e: PointerEvent) {
   card.style.setProperty('--x', e.clientX - box.left + 'px');
   card.style.setProperty('--y', e.clientY - box.top + 'px');
 }
-const strip = ref<HTMLElement>();
-const canBack = ref(false),
-  canForward = ref(false);
-function updateNav() {
-  const s = strip.value;
-  canBack.value = !!s && s.scrollLeft > 2;
-  canForward.value = !!s && s.scrollLeft + s.clientWidth < s.scrollWidth - 2;
-}
-function page(direction: number) {
-  const s = strip.value;
-  if (!s) return;
-  const cards = s.querySelectorAll('button');
-  if (cards.length < 2) return;
-  const stride = cards[1].offsetLeft - cards[0].offsetLeft;
-  const visible = Math.max(1, Math.round(s.clientWidth / stride));
-  s.scrollBy({ left: stride * visible * direction, behavior: reducedMotion() ? 'instant' : 'smooth' });
-}
-function pick(drive: Drive) {
-  selected.value = drive.id;
-  nextTick(() =>
-    strip.value
-      ?.querySelector('[aria-pressed=true]')
-      ?.scrollIntoView({
-        block: 'nearest',
-        inline: 'nearest',
-        behavior: reducedMotion() ? 'instant' : 'smooth',
-      }),
-  );
-}
+const pick = (drive: Drive) => (selected.value = drive.id);
 async function scan() {
   if (scanBusy.value || document.querySelector('dialog[open]')) return;
   scanBusy.value = true;
@@ -119,9 +91,6 @@ async function scan() {
     if (!current.value)
       selected.value =
         result.find((d) => d.volumes.some((v) => v.letter === 'C:'))?.id ?? result[0]?.id ?? '';
-    await nextTick();
-    if (current.value) pick(current.value);
-    updateNav();
     await Promise.all(result.map((d) => refreshHistory(d.id)));
   } catch (e) {
     scanError.value = errorText(e);
@@ -137,12 +106,10 @@ onMounted(() => {
       .catch((e) => notify(errorText(e)));
   scan();
   scanTimer = window.setInterval(scan, 300000);
-  window.addEventListener('resize', updateNav);
 });
 onBeforeUnmount(() => {
   clearTimeout(toastTimer);
   clearInterval(scanTimer);
-  window.removeEventListener('resize', updateNav);
 });
 async function copy() {
   const d = current.value;
@@ -285,22 +252,7 @@ function confirmSend() {
     <template v-else>
       <div class="error" v-if="scanError">保留上次检测结果 · {{ scanError }}</div>
       <div class="device-nav">
-        <button
-          v-if="drives.length > 3"
-          class="page-control glass"
-          :disabled="!canBack"
-          @click="page(-1)"
-          aria-label="上一组硬盘"
-        >
-          <Icon name="down" />
-        </button>
-        <nav
-          class="devices"
-          ref="strip"
-          :style="{ '--count': Math.min(3, drives.length) }"
-          aria-label="选择硬盘"
-          @scroll="updateNav"
-        >
+        <nav class="devices" :style="{ '--count': Math.min(3, drives.length) }" aria-label="选择硬盘">
           <button
             v-for="d in drives"
             :key="d.id"
@@ -313,22 +265,14 @@ function confirmSend() {
             <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use :href="'#' + graphic(d)" /></svg>
             <span class="device-name"
               ><strong>{{ d.volumes.length ? driveName(d) : d.model }}</strong
-              ><small>{{ d.kind }} · {{ d.size }}</small></span
+              ><small>{{ d.kind }} · {{ d.size }}</small
+              ><span class="device-model" v-if="d.volumes.length">{{ d.model }}</span></span
             >
             <span class="status" :class="d.level" :aria-label="d.state" :title="d.state"
               ><Icon :name="d.level === 'good' ? 'check' : d.level === 'unknown' ? 'info' : 'warning'"
             /></span>
           </button>
         </nav>
-        <button
-          v-if="drives.length > 3"
-          class="page-control forward glass"
-          :disabled="!canForward"
-          @click="page(1)"
-          aria-label="下一组硬盘"
-        >
-          <Icon name="down" />
-        </button>
       </div>
       <Dashboard
         :d="current"

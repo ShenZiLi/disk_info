@@ -70,12 +70,15 @@ watch(chart, () => (active.value = undefined));
   <section class="temperature glass">
     <div class="row">
       <h2 class="icon-title"><Icon name="temp" />硬盘温度</h2>
-      <div class="period">
-        <select v-model="hours" aria-label="温度趋势时段">
-          <option :value="24">近 24 小时</option>
-          <option :value="168">近 7 天</option></select
-        ><Icon name="down" />
-      </div>
+      <Select
+        class="period"
+        v-model="hours"
+        label="温度趋势时段"
+        :options="[
+          { value: 24, label: '近 24 小时' },
+          { value: 168, label: '近 7 天' },
+        ]"
+      />
     </div>
     <div class="temp-val">
       <b>{{ d.temp ?? '—' }}<span v-if="d.temp !== null">°C</span></b>

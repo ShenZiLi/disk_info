@@ -317,16 +317,17 @@ header {
 }
 .devices {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--count, 3), minmax(0, 1fr));
   gap: var(--gap);
+  min-width: 0;
 }
 .device {
   position: relative;
   text-align: left;
   gap: clamp(7px, 1vw, 16px);
-  height: clamp(98px, 12.4vh, 120px);
+  min-height: clamp(100px, 12.4vh, 120px);
+  padding: 12px clamp(14px, 1.5vw, 24px);
   border-radius: 22px;
-  padding: 0 clamp(14px, 1.5vw, 24px);
   transition: 0.3s var(--ease);
 }
 .glass:not(dialog) {
@@ -396,10 +397,17 @@ header {
 }
 .device small {
   display: block;
-  margin-top: 5px;
+  margin-top: 3px;
   color: var(--sub);
   font-size: 14px;
   white-space: nowrap;
+}
+.device-model {
+  display: block;
+  margin-top: 3px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.3;
 }
 .device .status {
   margin-left: auto;
@@ -598,33 +606,185 @@ header {
   flex-direction: column;
   padding-bottom: calc(var(--pad) - 5px);
 }
-.period {
+/* Styled listbox (Select.vue) in place of the native select popup. */
+.select {
   position: relative;
-  border-radius: 20px;
+  min-width: 0;
+}
+.select-trigger {
   display: flex;
   align-items: center;
-  color: var(--sub);
-  font-size: 13px;
-  margin: -4px -6px;
+  width: 100%;
+  height: 43px;
+  padding: 0 36px 0 12px;
+  text-align: left;
+  color: var(--ink);
+  background: var(--glass);
+  border: 1px solid var(--thin);
+  border-radius: 12px;
+  transition:
+    background-color 0.2s,
+    border-color 0.2s,
+    box-shadow 0.2s;
 }
-.period:hover {
+.select-trigger:hover:not(:disabled) {
+  background: var(--hover);
+  border-color: color-mix(in srgb, var(--blue) 40%, transparent);
+}
+.select.open .select-trigger {
+  border-color: var(--blue);
+  background: var(--hover);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--blue) 16%, transparent);
+}
+.select-trigger span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-arrow {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  width: 16px;
+  height: 16px;
+  color: var(--sub);
+  pointer-events: none;
+  transform: translateY(-50%);
+  transition: transform 0.25s var(--ease);
+}
+.select.open .select-arrow {
+  color: var(--blue);
+  transform: translateY(-50%) rotate(180deg);
+}
+.select-menu {
+  position: absolute;
+  z-index: 40;
+  left: 0;
+  right: 0;
+  top: calc(100% + 6px);
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  max-height: 268px;
+  overflow-y: auto;
+  scrollbar-width: none;
+  color: var(--ink);
+  background: var(--base);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow:
+    0 14px 34px #081c4450,
+    var(--shade);
+  animation: drop 0.18s var(--ease);
+}
+.select.up .select-menu {
+  top: auto;
+  bottom: calc(100% + 6px);
+  animation-name: rise;
+}
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.98);
+  }
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+.select-menu li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+.select-menu li span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.select-menu li[data-active='true'] {
   background: var(--track);
 }
-.period select {
-  position: relative;
-  z-index: 1;
-  appearance: none;
-  padding: 6px 26px 6px 10px;
+.select-menu li.chosen {
+  color: var(--blue);
+  font-weight: 600;
+}
+.select-menu li .i {
+  width: 16px;
+  height: 16px;
+  stroke-width: 2.6;
+}
+.select.period {
+  margin: -4px -6px;
+}
+.select.period .select-trigger {
+  height: 30px;
+  padding: 0 26px 0 10px;
+  color: var(--sub);
+  font-size: 13px;
+  background: none;
+  border-color: transparent;
   border-radius: 20px;
 }
-.period select option {
-  background: var(--base);
+.select.period .select-trigger:hover:not(:disabled),
+.select.period.open .select-trigger {
+  background: var(--track);
+  border-color: transparent;
+  box-shadow: none;
 }
-.period .i {
+.select.period .select-arrow {
+  right: 8px;
   width: 15px;
-  position: absolute;
-  right: 6px;
-  pointer-events: none;
+}
+.pick .select-trigger {
+  height: auto;
+  padding: 4px 26px 4px 0;
+  color: var(--blue);
+  font-size: 17px;
+  font-weight: 650;
+  background: none;
+  border: 0;
+  border-radius: 8px;
+}
+.pick .select-trigger:hover:not(:disabled) {
+  background: none;
+}
+.pick.open .select-trigger {
+  background: none;
+  box-shadow: none;
+}
+.pick .select-arrow {
+  right: 3px;
+}
+.pick .select-menu {
+  min-width: 200px;
+}
+#ai-form .select {
+  display: block;
+  margin-top: 7px;
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+.volume .select {
+  width: 200px;
+}
+.volume .select-trigger {
+  height: 36px;
+  font-weight: 600;
 }
 .temp-val {
   display: flex;
@@ -897,7 +1057,8 @@ dialog p {
     margin-bottom: 2px;
   }
   .device {
-    height: 90px;
+    min-height: 94px;
+    padding-block: 10px;
   }
   .gauge {
     width: 230px;
@@ -997,8 +1158,8 @@ header,
     width: 23%;
   }
   .device {
-    height: 84px;
-    padding-inline: 10px;
+    min-height: 86px;
+    padding-block: 10px;
   }
   .device strong,
   .metric-label,
@@ -1470,7 +1631,17 @@ dialog {
   max-height: 92vh;
   overflow: auto;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
+  scrollbar-width: none;
+}
+dialog::-webkit-scrollbar {
+  display: none;
+}
+/* Scrolling still works with the wheel; only the bar is hidden. */
+html {
+  scrollbar-width: none;
+}
+html::-webkit-scrollbar {
+  display: none;
 }
 dialog[open]::backdrop {
   backdrop-filter: blur(7px);
@@ -1590,25 +1761,72 @@ summary {
   line-height: 1.75;
 }
 .advice h3 {
-  margin: 0 0 4px;
+  margin: 0 0 10px;
   font-size: 15px;
   color: var(--blue);
 }
 .advice h3:nth-of-type(2) {
-  margin-top: 12px;
+  margin-top: 14px;
   color: var(--good);
+}
+.advice section + section {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--thin);
+}
+/* Numbered report: a sequence chip, then a bold title and its short detail. */
+.advice ol.points {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 10px;
+}
+.advice li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  column-gap: 10px;
+  align-items: baseline;
+}
+.advice li:before {
+  content: counter(point);
+  counter-increment: point;
+  align-self: start;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  font-size: 12px;
+  font-weight: 650;
+  color: var(--blue);
+  background: color-mix(in srgb, var(--blue) 13%, transparent);
+}
+.advice ol.points {
+  counter-reset: point;
+}
+.advice li strong {
+  font-size: 14.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.advice li span {
+  margin-top: 2px;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--sub);
 }
 .advice .when {
   margin-top: 12px;
 }
-#ai-form label {
+#ai-form :is(label, .field) {
   display: block;
   font-size: 14px;
   margin-top: 16px;
   color: var(--sub);
   font-weight: 500;
 }
-#ai-form :is(select, input:not([type='checkbox'])),
+#ai-form input:not([type='checkbox']),
 textarea {
   display: block;
   margin-top: 7px;
@@ -1621,10 +1839,6 @@ textarea {
   font: inherit;
   color: var(--ink);
 }
-#ai-form option {
-  color: var(--ink);
-  background: var(--base);
-}
 #ai-form [hidden] {
   display: none !important;
 }
@@ -1636,7 +1850,7 @@ textarea {
   display: flex;
   align-items: flex-end;
 }
-.model-picker label {
+.model-picker .field {
   flex: 1;
   min-width: 0;
 }
@@ -1752,27 +1966,12 @@ textarea {
   max-width: 100%;
   color: var(--blue);
 }
-.pick select {
-  font-weight: 650;
+.pick .select {
   max-width: 100%;
-  appearance: none;
-  padding: 4px 26px 4px 0;
-  font-size: 17px;
 }
-.pick select option {
-  color: var(--ink);
-  background: var(--base);
-}
-.pick select option:disabled {
+.select-menu li[aria-disabled='true'] {
   color: var(--muted);
-}
-.pick .i {
-  position: absolute;
-  pointer-events: none;
-  width: 16px;
-  right: 3px;
-  top: 50%;
-  transform: translateY(-50%);
+  cursor: not-allowed;
 }
 .pair-choice .sub {
   font-size: 13px;
@@ -2102,15 +2301,63 @@ textarea {
 #lookup:disabled .i {
   animation: spin 2s linear infinite;
 }
-#spec-info {
+/* Official figures: a compact read-only table of what the manufacturer publishes. */
+.spec-card {
+  margin-top: 14px;
+  padding: 14px 16px 12px;
   font-size: 12px;
   color: var(--sub);
-  margin-top: 8px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--glass);
+  box-shadow: var(--shade);
 }
-#spec-info .row {
+.spec-head {
   gap: 8px;
   justify-content: flex-start;
   flex-wrap: wrap;
+  font-size: 13px;
+}
+.spec-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.spec-title .i {
+  width: 17px;
+  height: 17px;
+  color: var(--blue);
+}
+.spec-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px 14px;
+  margin: 12px 0 0;
+}
+.spec-grid > div {
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--track) 55%, transparent);
+}
+.spec-grid dt {
+  font-size: 12px;
+  color: var(--sub);
+}
+.spec-grid dd {
+  margin: 3px 0 0;
+  font-size: 17px;
+  font-weight: 620;
+  letter-spacing: -0.3px;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.spec-grid dd.none {
+  color: var(--muted);
+  font-weight: 400;
+  font-size: 14px;
 }
 #spec-link {
   color: var(--blue);
@@ -2133,37 +2380,29 @@ textarea {
   width: 15px;
   height: 15px;
 }
-.spec-metrics:not(:empty) {
-  margin: 8px 2px 0;
-  padding-top: 11px;
-  border-top: 1px solid var(--thin);
-  text-align: center;
-  color: var(--sub);
-  font-size: 13px;
-}
-.spec-metrics b {
-  color: var(--ink);
-  font-weight: 650;
-  margin-left: 5px;
-}
-.spec-relative {
-  margin-top: 7px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
+#spec-note {
+  margin: 10px 0 0;
   font-size: 12px;
-  flex-wrap: wrap;
+  line-height: 1.6;
 }
-.spec-relative strong {
-  color: var(--blue);
-  background: color-mix(in srgb, var(--stroke) 11%, transparent);
-  border-radius: 20px;
-  padding: 4px 10px;
-  font-size: 13px;
+.toggle.fact-val,
+.toggle.link {
+  color: var(--ink);
 }
-#write-speed .spec-relative strong {
-  color: var(--good);
+.toggle.fact-val:hover:not(:disabled),
+.toggle.link:hover:not(:disabled) {
+  text-decoration: underline dotted;
+  text-underline-offset: 5px;
+  text-decoration-color: var(--muted);
+}
+.toggle.link {
+  margin: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+}
+td .toggle.link {
+  text-align: inherit;
 }
 #speed.has-spec .speed-info {
   margin-top: 15px;
@@ -2217,25 +2456,18 @@ textarea {
   #speed .meter {
     padding-inline: 4px;
   }
-  .spec-metrics:not(:empty) {
-    font-size: 11px;
-    padding-top: 6px;
+  .spec-card {
+    padding: 10px 10px 8px;
   }
-  .spec-metrics b {
-    display: block;
-    margin: 2px 0 0;
+  .spec-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
   }
-  .spec-relative {
-    flex-direction: column;
-    gap: 3px;
-    font-size: 11px;
+  .spec-grid > div {
+    padding: 6px 9px;
   }
-  .spec-relative strong {
-    font-size: 12px;
-    padding: 3px 8px;
-  }
-  #spec-info .row {
-    gap: 3px;
+  .spec-grid dd {
+    font-size: 15px;
   }
   #spec-time {
     font-size: 11px;
@@ -2263,21 +2495,11 @@ button:disabled:hover {
   gap: 10px;
 }
 .devices {
-  grid-template-columns: none;
-  grid-auto-flow: column;
-  grid-auto-columns: calc((100% - (var(--count) - 1) * var(--gap)) / var(--count));
   min-width: 0;
   flex: 1;
-  overflow-x: auto;
-  scroll-snap-type: x mandatory;
-  scrollbar-width: none;
-  padding: 10px 3px;
-  margin: -10px -3px;
-  scroll-padding: 3px;
 }
 .device {
   min-width: 0;
-  scroll-snap-align: start;
 }
 .device-name,
 .model {
@@ -2286,26 +2508,11 @@ button:disabled:hover {
 }
 .device strong,
 .device small,
+.device-model,
 .model strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.page-control {
-  display: grid;
-  place-items: center;
-  color: var(--blue);
-  height: 46px;
-  width: 30px;
-}
-.page-control .i {
-  transform: rotate(90deg);
-}
-.page-control.forward .i {
-  transform: rotate(-90deg);
-}
-.page-control:enabled:hover {
-  background: var(--hover);
 }
 .status.unknown {
   background: var(--muted);
@@ -2391,25 +2598,12 @@ dialog p,
 .speed-drive,
 .record,
 #hint,
-#spec-info {
+.spec-card {
   overflow-wrap: anywhere;
 }
-.advice > div,
+.advice div,
 .advice > span {
   white-space: pre-wrap;
-}
-#speed-note label {
-  display: block;
-  color: var(--ink);
-  margin-bottom: 5px;
-}
-#speed-note select {
-  font-weight: 600;
-  color: var(--blue);
-}
-#speed-note select option {
-  color: var(--ink);
-  background: var(--base);
 }
 .speed-line,
 .progress div {
@@ -2451,9 +2645,6 @@ dialog p,
   .device-nav {
     gap: 6px;
   }
-  .page-control {
-    width: 24px;
-  }
   .device {
     padding-inline: 11px;
     gap: 6px;
@@ -2492,19 +2683,17 @@ dialog p,
   .device small {
     font-size: 10px;
   }
-  .page-control {
-    width: 20px;
+  .device-model {
+    font-size: 10px;
   }
   .device strong {
     font-size: 12px;
   }
 }
 @media (max-width: 480px) {
-  .device-nav:has(.page-control) .devices {
-    grid-auto-columns: calc((100% - 8px) / 2);
-  }
-  .device-nav .page-control {
-    width: 18px;
+  .devices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
   }
 }
 
@@ -2516,7 +2705,7 @@ dialog p,
   }
   body { padding-block: 10px; }
   header { margin-bottom: 0; }
-  .device { height: 68px; }
+  .device { min-height: 72px; padding-block: 8px; }
   .score, .temperature, .fact { padding: 12px 15px; }
   .gauge { width: clamp(150px, 32vh, 206px); margin: 2px auto 5px; }
   .value { font-size: clamp(46px, 9vh, 56px); }

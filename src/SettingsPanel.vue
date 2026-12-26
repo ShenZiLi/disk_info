@@ -3,6 +3,7 @@ import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue';
 import { api, errorText, type Config } from './api';
 import { config } from './store';
 import Modal from './Modal.vue';
+import Select from './Select.vue';
 
 const emit = defineEmits<{ close: [] }>();
 type Provider = { vendor: string; protocol: Config['protocol']; endpoint: string; models: string[] };
@@ -68,11 +69,11 @@ const saving = ref(false),
   status = ref('');
 const key = computed(() => (clear.value ? '' : secret.value.trim() || null));
 const local = computed(() => /^http[s]?:\/\/(localhost|127\.0\.0\.1|\[::1\])([:/]|$)/i.test(draft.endpoint));
-const choice = computed({
+const choice = computed<string | number>({
   get: () => (manual.value ? '' : draft.model),
   set: (value) => {
     manual.value = !value;
-    draft.model = value;
+    draft.model = String(value);
   },
 });
 let request = 0;
@@ -149,11 +150,16 @@ async function save() {
 <template>
   <Modal title="AI 设置" icon="config" id="settings" :locked="saving" @close="emit('close')">
     <form id="ai-form" autocomplete="off" @submit.prevent="save">
-      <label
-        >服务商<select id="provider" v-model="draft.vendor" @change="selectProvider" :disabled="saving">
-          <option v-for="p in providers" :key="p.vendor">{{ p.vendor }}</option>
-        </select></label
-      >
+      <div class="field">
+        服务商<Select
+          id="provider"
+          v-model="draft.vendor"
+          label="服务商"
+          :options="providers.map((p) => ({ value: p.vendor, label: p.vendor }))"
+          :disabled="saving"
+          @update:model-value="selectProvider"
+        />
+      </div>
       <label v-if="draft.protocol !== 'ollama' || !local" id="secret-field"
         >API Key<input
           type="password"
@@ -167,12 +173,17 @@ async function save() {
         ><input type="checkbox" v-model="clear" :disabled="saving || looking" />保存时删除此接口的密钥</label
       >
       <div class="model-picker">
-        <label
-          >模型<select id="model-select" v-model="choice" :disabled="looking || saving">
-            <option v-for="id in options" :value="id" :key="id">{{ id }}</option>
-            <option value="">手动输入模型 ID</option>
-          </select></label
-        >
+        <div class="field">
+          模型<Select
+            id="model-select"
+            v-model="choice"
+            label="模型"
+            :options="
+              [...options.map((id) => ({ value: id, label: id })), { value: '', label: '手动输入模型 ID' }]
+            "
+            :disabled="looking || saving"
+          />
+        </div>
         <button id="discover" type="button" :disabled="looking || saving" @click="discover">
           {{ looking ? '检测中…' : '检测模型' }}
         </button>
@@ -189,11 +200,15 @@ async function save() {
       />
       <details id="advanced" :open="advanced" @toggle="advanced = ($event.target as HTMLDetailsElement).open">
         <summary>高级设置</summary>
-        <label
-          >接口协议<select id="protocol" v-model="draft.protocol" :disabled="saving">
-            <option v-for="(name, value) in protocols" :value="value" :key="value">{{ name }}</option>
-          </select></label
-        >
+        <div class="field">
+          接口协议<Select
+            id="protocol"
+            v-model="draft.protocol"
+            label="接口协议"
+            :options="Object.entries(protocols).map(([value, name]) => ({ value, label: name }))"
+            :disabled="saving"
+          />
+        </div>
         <label
           >接口地址<input id="endpoint" type="url" required v-model.trim="draft.endpoint" :disabled="saving"
         /></label>

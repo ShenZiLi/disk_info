@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import { type Drive, fmt, graphic, driveName, dateTime } from './api';
-import { history, historyError } from './store';
+import { type Drive, fmt, graphic, driveName, dateTime, speedMode, hoursText } from './api';
+import { history, historyError, hoursUnit } from './store';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
+import Select from './Select.vue';
 const props = defineProps<{ drives: Drive[]; selected: Drive }>();
 defineEmits<{ close: []; speed: [Drive] }>();
 const ids = ref([props.selected.id, props.drives.find((d) => d.id !== props.selected.id)?.id ?? '']);
@@ -12,9 +13,12 @@ const latest = computed(() => pair.value.map((d) => history[d.id]?.speeds[0]));
 const labels = [
   { label: '类型 / 容量', read: (d: Drive) => d.kind + ' · ' + d.size },
   { label: '当前温度', read: (d: Drive) => (d.temp == null ? '—' : d.temp + ' °C') },
-  { label: '通电时间', read: (d: Drive) => (d.hours == null ? '—' : fmt(d.hours) + ' 小时') },
+  {
+    label: '通电时间',
+    read: (d: Drive) => hoursText(d.hours, hoursUnit.value),
+  },
   { label: '通电次数', read: (d: Drive) => fmt(d.cycles) },
-  { label: '累计写入', read: (d: Drive) => (d.writtenTb == null ? '—' : fmt(d.writtenTb, 2) + ' TB') },
+  { label: '累计写入', read: (d: Drive) => (d.writtenTb == null ? '—' : fmt(d.writtenTb, 1) + ' TB') },
 ];
 const fields = ['read', 'write'] as const;
 function peak(field: 'read' | 'write') {
@@ -38,16 +42,12 @@ function alertLabel(d: Drive) {
           <svg class="drive" viewBox="0 0 114 90" aria-hidden="true"><use :href="'#' + graphic(d)" /></svg>
           <div>
             <div class="pick">
-              <select v-model="ids[index]" :aria-label="index ? '右侧硬盘' : '左侧硬盘'">
-                <option
-                  v-for="(option, n) in drives"
-                  :key="option.id"
-                  :value="option.id"
-                  :disabled="option.id === ids[1 - index]"
-                >
-                  {{ option.volumes.length ? driveName(option) : '硬盘 ' + (n + 1) }}
-                </option></select
-              ><Icon name="down" />
+              <Select
+                v-model="ids[index]"
+                class="pick"
+                :label="index ? '右侧硬盘' : '左侧硬盘'"
+                :options="drives.map((option, n) => ({ value: option.id, label: option.volumes.length ? driveName(option) : '硬盘 ' + (n + 1), disabled: option.id === ids[1 - index] }))"
+              />
             </div>
             <div class="sub">{{ d.model }}</div>
           </div>
@@ -91,7 +91,7 @@ function alertLabel(d: Drive) {
       </div>
       <div v-for="field in fields" :key="field" class="pair-line pair-speed">
         <template v-for="(speed, i) in latest" :key="i">
-          <span v-if="i">{{ field === 'read' ? '顺序读取' : '顺序写入' }}</span>
+          <span v-if="i">{{ speedMode(speed) }}{{ field === 'read' ? '读取' : '写入' }}</span>
           <div v-if="speed">
             {{ fmt(speed[field]) }} <small>MB/s</small>
             <i v-if="peak(field)" :style="{ '--ratio': (speed[field] / peak(field)) * 100 + '%' }"></i>
