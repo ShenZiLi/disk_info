@@ -35,6 +35,8 @@ fn nvme_reads_units_without_exposing_identifiers() {
     assert_eq!(drive.cycles, Some(1200));
     assert_eq!(drive.pending, None);
     assert_eq!(drive.written_tb, Some(12.8));
+    assert_eq!(metric(&drive, "Data Units Written"), Some("12.8 TB"));
+    assert_eq!(metric(&drive, "Power On Hours"), Some("4512 小时"));
     assert_eq!(drive.size, "512 GB");
     assert!(drive.metrics.iter().all(|metric| !metric.help.is_empty()));
     let json = serde_json::to_string(&drive).unwrap();
@@ -104,6 +106,16 @@ fn sata_wear_needs_supported_name_and_brand() {
     let drive = decode::drive(samsung, sample(data, 0));
     assert_eq!(drive.score, Some(97));
     assert_eq!(drive.written_tb, Some(0.512));
+    assert_eq!(metric(&drive, "Data Units Written"), None);
+    assert_eq!(metric(&drive, "F1 · Total_LBAs_Written"), Some("512.0 GB"));
+}
+
+fn metric<'a>(drive: &'a Drive, key: &str) -> Option<&'a str> {
+    drive
+        .metrics
+        .iter()
+        .find(|m| m.key == key)
+        .map(|m| m.value.as_str())
 }
 
 #[test]

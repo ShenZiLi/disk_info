@@ -24,6 +24,22 @@ fn size(bytes: u64) -> String {
     }
 }
 
+// Decimal capacity with at most three integer digits: 312.1 GB, 2.3 TB.
+fn human(bytes: f64) -> String {
+    const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
+    let mut value = bytes.max(0.);
+    let mut unit = 0;
+    while value >= 999.95 && unit < UNITS.len() - 1 {
+        value /= 1000.;
+        unit += 1;
+    }
+    if unit == 0 {
+        format!("{value:.0} B")
+    } else {
+        format!("{value:.1} {}", UNITS[unit])
+    }
+}
+
 fn status_for_errors(n: u128) -> &'static str {
     if n == 0 {
         OK
@@ -137,7 +153,7 @@ impl Assessment {
             self.add(
                 "主机写入量",
                 "Data Units Written",
-                n,
+                human(n as f64 * 512000.0),
                 INFO,
                 "主机请求写入的累计数据量，按每单位 512,000 字节换算。首页采用十进制 TB。",
             );
@@ -267,6 +283,7 @@ impl Assessment {
                 }
                 (241, "Total_LBAs_Written") if samsung && !hdd => {
                     self.written_tb = Some(raw as f64 * 512.0 / 1e12);
+                    value = human(raw as f64 * 512.0);
                     (
                         "主机写入量",
                         INFO,
@@ -277,6 +294,7 @@ impl Assessment {
                     if disk.model.to_ascii_lowercase().starts_with("micron_1100") =>
                 {
                     self.written_tb = Some(raw as f64 * 512.0 / 1e12);
+                    value = human(raw as f64 * 512.0);
                     (
                         "主机写入量",
                         INFO,
@@ -551,7 +569,7 @@ pub(super) fn drive(disk: Disk, sample: Result<Sample, &'static str>) -> Drive {
         a.add(
             "通电时间",
             "Power On Hours",
-            format!("{n} h"),
+            format!("{n} 小时"),
             INFO,
             "设备累计的通电时长，不能直接用来推算剩余寿命。",
         );

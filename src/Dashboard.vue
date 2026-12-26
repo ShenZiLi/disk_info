@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch, onMounted, onBeforeUnmount, nextTick } from 'vue';
-import { fmt, reducedMotion, type Drive, type Metric, type Sample } from './api';
-import { historyError } from './store';
+import { fmt, reducedMotion, hoursText, type Drive, type Metric, type Sample } from './api';
+import { historyError, hoursUnit, toggleHours } from './store';
 import Modal from './Modal.vue';
 import Icon from './Icon.vue';
 import Temperature from './Temperature.vue';
@@ -26,6 +26,10 @@ const secondary = computed(() => {
   if (d.writtenTb !== null) return { name: '累计写入', value: d.writtenTb, unit: 'TB', icon: 'write' };
   return { name: '通电次数', value: d.cycles, unit: '次', icon: 'refresh' };
 });
+// Power-on time follows one app-wide switch; every hours figure toggles together.
+const hours = computed(() => hoursText(props.d.hours, hoursUnit.value));
+const rowHours = (row: Metric) => row.key === 'Power On Hours';
+const metricValue = (row: Metric) => (rowHours(row) ? hours.value : row.value);
 function attention(row: Metric) {
   return row.status === '需关注' || row.status === '危险';
 }
@@ -215,12 +219,22 @@ onBeforeUnmount(() => {
       <Temperature :d="d" :samples="samples" :checked="checked" :error="historyError[d.id]" />
       <section class="fact glass">
         <h2 class="metric-label"><Icon name="clock" />通电时间</h2>
-        <div class="fact-val" id="hours">{{ fmt(d.hours) }}<small v-if="d.hours !== null">小时</small></div>
+        <button
+          class="fact-val toggle"
+          id="hours"
+          :disabled="d.hours === null"
+          :title="hoursUnit === 'hours' ? '点击换算为天' : '点击换算回小时'"
+          :aria-pressed="hoursUnit === 'days'"
+          @click="toggleHours"
+        >
+          {{ hours }}
+        </button>
       </section>
       <section class="fact glass">
         <h2 class="metric-label"><Icon :name="secondary.icon" />{{ secondary.name }}</h2>
         <div class="fact-val" id="total" :class="{ 'warn-text': (d.pending ?? 0) > 0 }">
-          {{ fmt(secondary.value, 2) }}<small v-if="secondary.value !== null">{{ secondary.unit }}</small>
+          {{ fmt(secondary.value, secondary.unit === 'TB' ? 1 : 2)
+          }}<small v-if="secondary.value !== null">{{ secondary.unit }}</small>
         </div>
       </section>
     </div>
@@ -254,7 +268,19 @@ onBeforeUnmount(() => {
                 ></button>
               </td>
               <td>{{ m.key }}</td>
-              <td>{{ m.value }}</td>
+              <td>
+                <button
+                  v-if="rowHours(m)"
+                  class="link toggle"
+                  :disabled="d.hours === null"
+                  :title="hoursUnit === 'hours' ? '点击换算为天' : '点击换算回小时'"
+                  :aria-pressed="hoursUnit === 'days'"
+                  @click="toggleHours"
+                >
+                  {{ metricValue(m) }}
+                </button>
+                <template v-else>{{ metricValue(m) }}</template>
+              </td>
               <td :class="{ muted: m.status === '—' }">{{ m.status }}</td>
             </tr>
           </tbody>
@@ -267,7 +293,7 @@ onBeforeUnmount(() => {
     ><div id="hint" ref="hint" role="tooltip" v-if="active">
       <strong>{{ active.name }}</strong
       >{{ active.help || active.key }}
-      <div class="sub">当前读数　{{ active.value }}</div>
+      <div class="sub">当前读数　{{ metricValue(active) }}</div>
     </div></Teleport
   >
   <Modal v-if="about" title="评分依据" icon="shield" @close="about = false"

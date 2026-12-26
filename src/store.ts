@@ -42,6 +42,23 @@ export interface RemoveRequest {
 export const removal = ref<RemoveRequest | null>(null);
 export const consent = ref<{ task: 'analyze' | 'lookup'; run: () => void } | null>(null);
 export const showSettings = ref(false);
+// One switch for every power-on time in the app; remembered across restarts.
+export const hoursUnit = ref<'hours' | 'days'>(readPref('hoursUnit', 'days') ? 'days' : 'hours');
+export function toggleHours() {
+  hoursUnit.value = hoursUnit.value === 'hours' ? 'days' : 'hours';
+  try {
+    localStorage.setItem('hoursUnit', hoursUnit.value);
+  } catch {
+    /* Session-only. */
+  }
+}
+function readPref(name: string, value: string): boolean {
+  try {
+    return localStorage.getItem(name) === value;
+  } catch {
+    return false;
+  }
+}
 export function requestAI(task: 'analyze' | 'lookup', run: () => void) {
   if (!config.value) {
     showSettings.value = true;
