@@ -14,7 +14,7 @@ type Point={title:string,detail:string}
 type Section=Point[]|string // numbered points; string only in reports saved before points existed
 type Report={finding:Section,advice:Section} // 1..4 points each, advice ordered by priority
 type Spec={read:number|null,write:number|null,transfer:number|null,randomRead?:number|null,randomWrite?:number|null,endurance?:number|null,interface?:string|null,source:string,url:string,note:string} // speeds f64 MB/s, randomRead randomWrite IOPS, endurance TB. Missing optional fields were absent in earlier saved specs.
-type Speed={id:string,at:string,read:number,write:number,volume:string,mode?:'random'|'sequential'} // 4 KiB queue-depth-1 MB/s. Missing mode is a sequential record from an earlier version.
+type Speed={id:string,at:string,read:number,write:number,seqRead?:number|null,seqWrite?:number|null,volume:string,mode?:'full'|'random'|'sequential'} // read/write: 4 KiB queue-depth-1 MB/s; seqRead/seqWrite: 1 MiB sequential MB/s. Missing mode is a sequential record from an earlier version; 'random' is random-only.
 type Analysis={id:string,at:string,service:string,snapshot:string,report:Report}
 type SavedSpec={at:string,spec:Spec}
 type History={speeds:Speed[],analyses:Analysis[],spec:SavedSpec|null,temps:{at:string,temp:number}[]}
@@ -31,7 +31,7 @@ IPC names and args -> result, all implemented by root:
 - scan() -> Drive[] (async refresh all, also called by frontend every 5min while open, do not overlap)
 - history({id}) -> History
 - remove_record({id,kind,recordId}) -> void (kind 'speed'|'ai'|'spec', recordId empty string for spec)
-- benchmark({id,volume}) -> Speed & {saved: boolean} (only explicit start. Fills a fresh 1 GiB delete-on-close file, then measures 4 KiB random read and random write at queue depth 1; each phase runs about 5 seconds. ensure warning temporary 1 GiB write and about one minute). Global Tauri event 'benchmark-progress' payload {id:string,percent:number,read:number|null,write:number|null} id is drive id. percent 0-40 fill, 40-70 read, 70-100 write.
+- benchmark({id,volume}) -> Speed & {saved: boolean} (only explicit start. Fills a fresh 1 GiB delete-on-close file, then measures 4 KiB random read, random write and 1 MiB sequential read, sequential write at queue depth 1; each phase runs about 5 seconds. ensure warning temporary 1 GiB write and about one minute). Global Tauri event 'benchmark-progress' payload {id:string,percent:number,phase?:string,read:number|null,write:number|null,seqRead?:number|null,seqWrite?:number|null} id is drive id. percent 0-20 fill, 20-40 random read, 40-60 random write, 60-80 seq read, 80-100 seq write; phase 'prepare'|'random_read'|'random_write'|'seq_read'|'seq_write'.
 - cancel_benchmark({id}) -> void
 - get_config() -> Config|null
 - has_key({config}) -> boolean
